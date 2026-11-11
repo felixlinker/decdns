@@ -18,6 +18,7 @@ data Resolves = Resolves
   { resolvesNS :: Term
   , resolvesQType :: Term
   , resolvesZone :: Term
+  , resolvesOrgZone :: Term
   , resolvesQName :: Term
   , resolvesData :: Term
   , resolvesAlias :: Term
@@ -27,7 +28,7 @@ data Resolves = Resolves
   deriving (Eq, Ord)
 
 instance Show Resolves where
-  show (Resolves ns qtype zone qname dat alias ver adb) = show $ resolves ns qtype zone qname dat alias ver adb
+  show (Resolves ns qtype zone orgZone qname dat alias ver adb) = show $ resolves ns qtype zone orgZone qname dat alias ver adb
 
 instance Show (G.Graph Resolves) where
   show po = unlines (map (\(l, r) -> show r ++ " < " ++ show l) (G.toFlatList po))
@@ -93,7 +94,7 @@ toView (TFunctor n args)
     [ a, b, c ] -> TVMin a b c
     _ -> undefined
   | n == resolvesSym = case args of
-    [ ns, qtype, zone, qname, d, alias, ver, adb ] -> TVResolves $ Resolves ns qtype zone qname d alias ver adb
+    [ ns, qtype, zone, orgZone, qname, d, alias, ver, adb ] -> TVResolves $ Resolves ns qtype zone orgZone qname d alias ver adb
     _ -> undefined
   | n == resolvableSym = case args of
     [ qtype, qname, ver ] -> TVResolvable qtype qname ver
@@ -185,7 +186,7 @@ fromView (TVNeq a b) = a \= b
 fromView (TVOr a b) = a `lor` b
 fromView (TVNot constraint) = nott constraint
 fromView (TVMin a b c) = minTerm a b c
-fromView (TVResolves (Resolves ns qtype zone qname d alias ver adb)) = resolves ns qtype zone qname d alias ver adb
+fromView (TVResolves (Resolves ns qtype zone orgZone qname d alias ver adb)) = resolves ns qtype zone orgZone qname d alias ver adb
 fromView (TVResolvable qtype qname ver) = resolvable qtype qname ver
 fromView (TVIsName nam) = isName nam
 fromView (TVRRSIGValid nam dat sig key) = rrsigValid nam dat sig key

@@ -9,6 +9,8 @@ module Resolvable.Prolog.Symbols
   , negSym
   , resolvesSym
   , resolvableSym
+  , noValSym
+  , valSym
   , adSym
   , isNameSym
   , rrsigValidSym
@@ -44,6 +46,12 @@ resolvesSym = "resolves"
 
 resolvableSym :: String
 resolvableSym = "resolvable"
+
+noValSym :: String
+noValSym = "noVal"
+
+valSym :: String
+valSym = "val"
 
 adSym :: String
 adSym = "ad"

@@ -16,6 +16,7 @@ module Resolvable.Prolog.Core
   , freshVars6
   , freshVars7
   , freshVars8
+  , freshVars9
   , replace
   , emptyList
   , tList
@@ -72,6 +73,8 @@ module Resolvable.Prolog.Core
   , referralZone
   , top
   , bot
+  , noVal
+  , val
   , ad
   , minTerm
   , minFacts
@@ -227,6 +230,19 @@ freshVars8 (a, b, c, d, e, f, g, h) = do
   vg <- freshVar g
   vh <- freshVar h
   return (va, vb, vc, vd, ve, vf, vg, vh)
+
+freshVars9 :: (String, String, String, String, String, String, String, String, String) -> Fresh (Term, Term, Term, Term, Term, Term, Term, Term, Term)
+freshVars9 (a, b, c, d, e, f, g, h, i) = do
+  va <- freshVar a
+  vb <- freshVar b
+  vc <- freshVar c
+  vd <- freshVar d
+  ve <- freshVar e
+  vf <- freshVar f
+  vg <- freshVar g
+  vh <- freshVar h
+  vi <- freshVar i
+  return (va, vb, vc, vd, ve, vf, vg, vh, vi)
 
 tBin :: String -> Term -> Term -> Term
 tBin n a b = TFunctor n [ a, b ]
@@ -514,8 +530,8 @@ dataTerm t = TFunctor (ttypeSym $ toType t) $ case t of
   DS (DSData tag alg digT dig) -> [TInt tag, algTerm alg, digestTerm digT, hexTerm dig]
   ZONEMD serial scheme hashAlgorithm digest -> [TInt serial, TInt scheme, TInt hashAlgorithm, hexTerm digest]
 
-resolves :: Term -> Term -> Term -> Term -> Term -> Term -> Term -> Term -> Term
-resolves servers qtype zone qname d alias ver adb = TFunctor resolvesSym [ servers, qtype, zone, qname, d, alias, ver, adb ]
+resolves :: Term -> Term -> Term -> Term -> Term -> Term -> Term -> Term -> Term -> Term
+resolves servers qtype zone orgZone qname d alias ver adb = TFunctor resolvesSym [ servers, qtype, zone, orgZone, qname, d, alias, ver, adb ]
 
 resolvable :: Term -> Term -> Term -> Term
 resolvable qtype qname ver = TFunctor resolvableSym [ qtype, qname, ver ]
@@ -528,6 +544,12 @@ top = TFunctor "top" []
 
 bot :: Term
 bot = TFunctor "bot" []
+
+noVal :: Term
+noVal = TFunctor noValSym []
+
+val :: Term -> Term
+val = TFunctor valSym . (:[])
 
 ad :: Int -> Term
 ad = TFunctor adSym . (:[]) . TInt
