@@ -1,4 +1,3 @@
-{-# LANGUAGE ViewPatterns #-}
 {-# LANGUAGE TupleSections #-}
 module Resolvable.Resolvability
   ( RComp(..)
@@ -21,7 +20,7 @@ import Resolvable.Prolog.Reverse (asRRSigData)
 import DNS.Name
 import DNS.Record
 import qualified DNS.RecordType as T
-import DNS.RRSet (RRSet, nsNames, rrsetType, getAliased)
+import DNS.RRSet (nsNames, rrsetType, getAliased)
 import DNS.Zone (collectReferrals, apexNameServers)
 import DNS.ZoneFile as Z
 import Util.Fresh (Fresh, freshId)
@@ -234,13 +233,6 @@ compileRRSet :: RootZoneT -> ZoneNSesT -> ZoneNSesT -> Term -> Bool -> Constrain
 compileRRSet rootZ roots nses zone isReferral rs =
   (<>) <$> resolvableBase nses zone isReferral rs <*> resolvableStep rootZ roots nses zone rs
 
-trustedKey :: RRSet String -> Fresh (Rule RComp)
-trustedKey (Named n dsData) = undefined
-  -- do
-  -- i <- freshId
-  -- nses <- wildcard
-  -- return $ Rule (RComp i T.DS) (resolves nses dsType (nameTerm n) (nameTerm n) (rrsetTerm dsData) bot top (ad 1)) []
-
 fromZone :: RootZoneT -> ZoneNSesT -> Zone ConstrainedLabel -> Fresh (S.Set (Rule RComp))
 fromZone rootZ roots z = do
     let (z', referrals) = collectReferrals z
@@ -269,14 +261,12 @@ fromZone rootZ roots z = do
         , resolves zoneNSesT dnskeyType zoneT zoneT zoneT dKey bot (val kAuth) (ad 1)
         , member kSig dKey ]
 
-compileConfig :: Name String -> [RRSet String] -> [Zone ConstrainedLabel] -> ExceptT String Fresh (S.Set (Rule RComp))
-compileConfig rootZoneName dsData zones = do
+compileConfig :: Name String -> [Zone ConstrainedLabel] -> ExceptT String Fresh (S.Set (Rule RComp))
+compileConfig rootZoneName zones = do
   (zoneNameT, roots) <- maybe (throwE "no root zone data") return $ do
     z <- find isRootZone zones
     rootsT <- nsesTerm <$> apexNameServers z
     return (nameTerm (toStringName $ zoneName z), rootsT)
-  -- trustedKeys <- mapM (lift . trustedKey) dsData
-  -- return $ foldr S.insert rs trustedKeys
   mconcat <$> mapM (lift . fromZone zoneNameT roots) zones
   where
     isRootZone :: Label a => Zone a -> Bool

@@ -8,12 +8,11 @@ import System.FilePath ((</>))
 
 import DNS.Name (Name, root)
 import DNS.NameSpec (mkName)
-import DNS.RRSet (RRSet)
 import qualified DNS.RecordType as RT
 import DNS.Wellformedness (zoneWellformed)
 import DNS.ZoneFile (Zone)
 import NameConstraint (ConstrainedLabel)
-import Parsing (parseZoneFiles, parseDS)
+import Parsing (parseZoneFiles)
 import Resolvable.Consequences
 import qualified Resolvable.Constraint.Store as Store
 import Resolvable.Prolog.Core
@@ -103,11 +102,10 @@ tests = testGroup "Examples"
       ]
   ]
 
--- Paths are relative to examples/configName; an absolute DS path is also allowed.
+-- Zone file paths are relative to examples/configName.
 -- The root zone identifies the NS RRSet used as starting servers.
 data ExampleConfig = ExampleConfig
   { configName :: FilePath
-  , configRootDS :: FilePath
   , configRootZone :: Name String
   , configFiles :: [FilePath]
   , expectedQueries :: [Term]
@@ -172,7 +170,6 @@ cnameBase :: ExampleConfig
 cnameBase =
   ExampleConfig
     "cname/base"
-    "/dev/null"
     com
     ["ns.com.", "ns.b.com."]
     [ query wc wc wc wc wc
@@ -202,7 +199,6 @@ cnameNew :: ExampleConfig
 cnameNew =
   ExampleConfig
     "cname/new"
-    "/dev/null"
     com
     ["ns.com."]
     [ query (gr com) (gr RT.A) (gr aCom) noValidate ad0
@@ -217,7 +213,6 @@ cnameBroken :: ExampleConfig
 cnameBroken =
   ExampleConfig
     "cname/broken"
-    "/dev/null"
     com
     ["ns.com."]
     [ query (gr com) (gr RT.CNAME) (gr aCom) noValidate ad0
@@ -231,7 +226,6 @@ cnamePartiallySigned :: ExampleConfig
 cnamePartiallySigned =
   ExampleConfig
     "cname/partially-signed"
-    "dsset-com."
     com
     ["ns.com.", "ns.b.com."]
     [ query (gr com) (gr RT.A) (gr aCom) noValidate ad0
@@ -251,7 +245,6 @@ cnameSigned :: ExampleConfig
 cnameSigned =
   ExampleConfig
     "cname/signed"
-    "dsset-com."
     com
     ["ns.com.", "ns.b.com."]
     [ query (gr com) (gr RT.A) (gr bCom) validate ad1
@@ -269,7 +262,6 @@ cnameSignedNonZoneKey :: ExampleConfig
 cnameSignedNonZoneKey =
   ExampleConfig
     "cname/signed-non-zone-key"
-    "dsset-com."
     com
     ["ns.com.", "ns.b.com."]
     [ query (gr com) (gr RT.A) (gr aCom) noValidate ad0
@@ -284,7 +276,6 @@ cnamePartiallySignedNsec3 :: ExampleConfig
 cnamePartiallySignedNsec3 =
   ExampleConfig
     "cname/partially-signed-nsec3"
-    "dsset-com."
     com
     ["ns.com.", "ns.b.com."]
     [ query (gr com) (gr RT.A) (gr aCom) noValidate ad0
@@ -304,7 +295,6 @@ cnamePartiallySignedNsec3Oo :: ExampleConfig
 cnamePartiallySignedNsec3Oo =
   ExampleConfig
     "cname/partially-signed-nsec3-oo"
-    "dsset-com."
     com
     ["ns.com.", "ns.b.com."]
     [ query (gr com) (gr RT.A) (gr aCom) noValidate ad0
@@ -324,7 +314,6 @@ cnameSignedNsec3 :: ExampleConfig
 cnameSignedNsec3 =
   ExampleConfig
     "cname/signed-nsec3"
-    "dsset-com."
     com
     ["ns.com.", "ns.b.com."]
     [ query (gr com) (gr RT.A) (gr aCom) noValidate ad0
@@ -349,7 +338,6 @@ dnssecNs :: ExampleConfig
 dnssecNs =
   ExampleConfig
     "dnssec/ns"
-    "dsset-example."
     exampleZone
     ["example."]
     [ query (gr exampleZone) (gr RT.NS) (gr exampleZone) noValidate ad0
@@ -360,7 +348,6 @@ nsSelfDeleg :: ExampleConfig
 nsSelfDeleg =
   ExampleConfig
     "ns/self-deleg"
-    "/dev/null"
     com
     ["com.", "sub.a.com."]
     [ query (gr com) (gr RT.NS) (gr com) noValidate ad0
@@ -377,7 +364,6 @@ nsSubSelfDeleg :: ExampleConfig
 nsSubSelfDeleg =
   ExampleConfig
     "ns/sub-self-deleg"
-    "/dev/null"
     dnsRoot
     ["root", "net.", "root.net."]
     [ query (gr dnsRoot) (gr RT.NS) (gr dnsRoot) noValidate ad0
@@ -401,7 +387,6 @@ dnameLoopNonEmpty :: ExampleConfig
 dnameLoopNonEmpty =
   ExampleConfig
     "dname/loop-non-empty"
-    "/dev/null"
     com
     ["ns.net."]
     [ query (gr com) (gr RT.TXT) (gr aSubSubSubCom) noValidate ad0 ]
@@ -410,7 +395,7 @@ dnameLoopNonEmpty =
 cnameSignedNew :: ExampleConfig
 cnameSignedNew =
   ExampleConfig
-    "cname/signed-new" "dsset-com." com ["ns.com."]
+    "cname/signed-new" com ["ns.com."]
     [ query (gr com) (gr RT.A) (gr aCom) validate ad1
     , query (gr com) (gr RT.A) (gr bCom) validate ad1
     , query (gr com) (gr RT.A) (gr nsBCom) validate ad1
@@ -421,14 +406,14 @@ cnameSignedNew =
 dnssecTxt :: ExampleConfig
 dnssecTxt =
   ExampleConfig
-    "dnssec/txt" "dsset-com." com ["ns.com."]
+    "dnssec/txt" com ["ns.com."]
     [ query (gr com) (gr RT.TXT) (gr com) validate ad1 ]
     []
 
 dnssecCnameAttack :: ExampleConfig
 dnssecCnameAttack =
   ExampleConfig
-    "dnssec/cname-attack" "dsset" dnsRoot ["root", "com.", "net."]
+    "dnssec/cname-attack" dnsRoot ["root", "com.", "net."]
     []
     [ query wc (gr RT.TXT) (gr exampleCom) validate wc
     , query wc (gr RT.TXT) (gr exampleNet) validate wc ]
@@ -436,7 +421,7 @@ dnssecCnameAttack =
 dnssecCnameUnsigned :: ExampleConfig
 dnssecCnameUnsigned =
   ExampleConfig
-    "dnssec/cname-unsigned" "dsset" dnsRoot ["root", "com.", "net."]
+    "dnssec/cname-unsigned" dnsRoot ["root", "com.", "net."]
     [ query wc (gr RT.TXT) (gr exampleCom) validate ad0
     , query wc (gr RT.TXT) (gr exampleNet) validate ad0 ]
     [ query wc (gr RT.TXT) (gr exampleCom) validate ad1
@@ -445,7 +430,7 @@ dnssecCnameUnsigned =
 dnssecWildcard :: ExampleConfig
 dnssecWildcard =
   ExampleConfig
-    "dnssec/wildcard" "dsset-com." com ["ns.com."]
+    "dnssec/wildcard" com ["ns.com."]
     [ query (gr com) (gr RT.A) (gr aCom) validate ad1
     , query (gr com) (gr RT.A) (gr xWildcardCom) validate ad1 ]
     [ query (gr com) (gr RT.A) (gr com) noValidate ad0 ]
@@ -453,7 +438,7 @@ dnssecWildcard =
 nsLoop :: ExampleConfig
 nsLoop =
   ExampleConfig
-    "ns/loop" "/dev/null" dnsRoot ["ns.com.", "root.net."]
+    "ns/loop" dnsRoot ["ns.com.", "root.net."]
     []
     [ query (gr dnsRoot) (gr RT.A) (gr aCom) noValidate ad0
     , query (gr dnsRoot) (gr RT.NS) (gr dnsRoot) validate ad1 ]
@@ -461,14 +446,14 @@ nsLoop =
 nsAddrAlias :: ExampleConfig
 nsAddrAlias =
   ExampleConfig
-    "ns/ns-alias" "/dev/null" dnsRoot ["root", "com.", "net."]
+    "ns/ns-alias" dnsRoot ["root", "com.", "net."]
     [ query (gr dnsRoot) (gr RT.A) (gr nsComCom) wc wc ]
     [ query (gr dnsRoot) (gr RT.TXT) (gr exampleNet) wc wc ]
 
 cnameLoop :: ExampleConfig
 cnameLoop =
   ExampleConfig
-    "cname/loop" "/dev/null" com ["ns.com."]
+    "cname/loop" com ["ns.com."]
     [ query (gr com) (gr RT.CNAME) (gr aCom) noValidate ad0
     , query (gr com) (gr RT.CNAME) (gr bCom) noValidate ad0]
     [ query (gr com) (gr RT.A) (gr aCom) noValidate ad0
@@ -478,125 +463,125 @@ cnameLoop =
 dnameLoopEmpty :: ExampleConfig
 dnameLoopEmpty =
   ExampleConfig
-    "dname/loop-empty" "/dev/null" com ["ns.net."]
+    "dname/loop-empty" com ["ns.net."]
     [ query (gr com) (gr RT.DNAME) (gr aaaaCom) noValidate ad0 ]
     [ query (gr com) (gr RT.A) (gr aaaaCom) noValidate ad0 ]
 
 dnameMappedDelegation :: ExampleConfig
 dnameMappedDelegation =
-  ExampleConfig "dname/mapped-delegation" "/dev/null" fnniFnniNet ["zone"]
+  ExampleConfig "dname/mapped-delegation" fnniFnniNet ["zone"]
     [ query wc (gr RT.SOA) (gr fnniFnniFnniFnniNet) wc wc ]
     []
 
 leafUnsigned :: ExampleConfig
 leafUnsigned =
-  ExampleConfig "ns/leaf-unsigned" "dsset-root" dnsRoot ["root", "example", "sub.example"]
+  ExampleConfig "ns/leaf-unsigned" dnsRoot ["root", "example", "sub.example"]
     [ query wc (gr RT.TXT) (gr subExample) validate ad0 ]
     [ query wc (gr RT.TXT) (gr subExample) validate ad1 ]
 
 dnameSequence :: ExampleConfig
 dnameSequence =
-  ExampleConfig "dname/sequence" "/dev/null" dnsRoot ["zone"]
+  ExampleConfig "dname/sequence" dnsRoot ["zone"]
     [ query wc (gr RT.DNAME) (gr labelA) wc wc
     , query wc (gr RT.TXT) (gr xLabelA) wc wc ]
     [ query wc (gr RT.TXT) (gr xA) wc wc ]
 
 sibblings :: ExampleConfig
 sibblings =
-  ExampleConfig "ns/sibblings" "/dev/null" dnsRoot ["root", "example", "a.example", "b.example"]
+  ExampleConfig "ns/sibblings" dnsRoot ["root", "example", "a.example", "b.example"]
     [ query (gr dnsRoot) (gr RT.TXT) (gr aExample) wc wc
     , query (gr dnsRoot) (gr RT.TXT) (gr bExample) wc wc ]
     []
 
 google :: ExampleConfig
 google =
-  ExampleConfig "real/google" "root-keys" dnsRoot ["root", "com", "google.com"]
+  ExampleConfig "real/google" dnsRoot ["root", "com", "google.com"]
     [ query (gr dnsRoot) (gr RT.A) (gr googleCom) wc wc ]
     []
 
 cyclicZonesOld :: ExampleConfig
 cyclicZonesOld =
-  ExampleConfig "misconfigs/cyclic-zones/old" "/dev/null" dnsRoot ["root", "com.", "net."] [] []
+  ExampleConfig "misconfigs/cyclic-zones/old" dnsRoot ["root", "com.", "net."] [] []
 
 cyclicZonesNew :: ExampleConfig
 cyclicZonesNew =
-  ExampleConfig "misconfigs/cyclic-zones/new" "/dev/null" dnsRoot ["root", "com.", "net."] [] []
+  ExampleConfig "misconfigs/cyclic-zones/new" dnsRoot ["root", "com.", "net."] [] []
 
 delegInconsistencyOld :: ExampleConfig
 delegInconsistencyOld =
-  ExampleConfig "misconfigs/deleg-inconsistency/old" "/dev/null" com ["com.", "b.com."] [] []
+  ExampleConfig "misconfigs/deleg-inconsistency/old" com ["com.", "b.com."] [] []
 
 delegInconsistencyNew :: ExampleConfig
 delegInconsistencyNew =
-  ExampleConfig "misconfigs/deleg-inconsistency/new" "/dev/null" com ["com.", "b.com."] [] []
+  ExampleConfig "misconfigs/deleg-inconsistency/new" com ["com.", "b.com."] [] []
 
 denicOld :: ExampleConfig
 denicOld =
-  ExampleConfig "misconfigs/denic/old" "dsset-de." de ["de", "a.de", "b.de", "c.de"] [] []
+  ExampleConfig "misconfigs/denic/old" de ["de", "a.de", "b.de", "c.de"] [] []
 
 denicNew :: ExampleConfig
 denicNew =
-  ExampleConfig "misconfigs/denic/new" "dsset-de." de ["de", "a.de", "b.de", "c.de"] [] []
+  ExampleConfig "misconfigs/denic/new" de ["de", "a.de", "b.de", "c.de"] [] []
 
 lameDelegOld :: ExampleConfig
 lameDelegOld =
-  ExampleConfig "misconfigs/lame-deleg/old" "/dev/null" dnsRoot ["root", "net."] [] []
+  ExampleConfig "misconfigs/lame-deleg/old" dnsRoot ["root", "net."] [] []
 
 lameDelegNew :: ExampleConfig
 lameDelegNew =
-  ExampleConfig "misconfigs/lame-deleg/new" "/dev/null" dnsRoot ["root", "com."] [] []
+  ExampleConfig "misconfigs/lame-deleg/new" dnsRoot ["root", "com."] [] []
 
 noGlueOld :: ExampleConfig
 noGlueOld =
-  ExampleConfig "misconfigs/no-glue/old" "/dev/null" dnsRoot ["root", "net."] [] []
+  ExampleConfig "misconfigs/no-glue/old" dnsRoot ["root", "net."] [] []
 
 noGlueNew :: ExampleConfig
 noGlueNew =
-  ExampleConfig "misconfigs/no-glue/new" "/dev/null" dnsRoot ["root", "net."] [] []
+  ExampleConfig "misconfigs/no-glue/new" dnsRoot ["root", "net."] [] []
 
 rewriteBlackholingOld :: ExampleConfig
 rewriteBlackholingOld =
-  ExampleConfig "misconfigs/rewrite-blackholing/old" "/dev/null" dnsRoot ["root", "com.", "net."] [] []
+  ExampleConfig "misconfigs/rewrite-blackholing/old" dnsRoot ["root", "com.", "net."] [] []
 
 rewriteBlackholingNew :: ExampleConfig
 rewriteBlackholingNew =
-  ExampleConfig "misconfigs/rewrite-blackholing/new" "/dev/null" dnsRoot ["root", "com.", "net."] [] []
+  ExampleConfig "misconfigs/rewrite-blackholing/new" dnsRoot ["root", "com.", "net."] [] []
 
 rewriteLoopOld :: ExampleConfig
 rewriteLoopOld =
-  ExampleConfig "misconfigs/rewrite-loop/old" "/dev/null" dnsRoot ["root", "com.", "net."] [] []
+  ExampleConfig "misconfigs/rewrite-loop/old" dnsRoot ["root", "com.", "net."] [] []
 
 rewriteLoopNew :: ExampleConfig
 rewriteLoopNew =
-  ExampleConfig "misconfigs/rewrite-loop/new" "/dev/null" dnsRoot ["root", "com.", "net."] [] []
+  ExampleConfig "misconfigs/rewrite-loop/new" dnsRoot ["root", "com.", "net."] [] []
 
 wildcardShadowingOld, wildcardShadowingNew :: ExampleConfig
 wildcardShadowingOld =
-  ExampleConfig "misconfigs/wildcard-shadowing/old" "/dev/null" dnsRoot ["root", "com.", "net."]
+  ExampleConfig "misconfigs/wildcard-shadowing/old" dnsRoot ["root", "com.", "net."]
     [ query (gr dnsRoot) (gr RT.TXT) (gr exampleCom) noValidate ad0
     , query (gr dnsRoot) (gr RT.A) (gr aGtldServers) noValidate ad0 ]
     []
 wildcardShadowingNew =
-  ExampleConfig "misconfigs/wildcard-shadowing/new" "/dev/null" dnsRoot ["root", "com.", "net."]
+  ExampleConfig "misconfigs/wildcard-shadowing/new" dnsRoot ["root", "com.", "net."]
     [ query (gr dnsRoot) (gr RT.A) (gr nsNet) noValidate ad0 ]
     [ query (gr dnsRoot) (gr RT.A) (gr aGtldServers) Nothing Nothing
     , query (gr dnsRoot) (gr RT.TXT) (gr exampleCom) Nothing Nothing ]
 
 wildcardCname :: ExampleConfig
 wildcardCname =
-  ExampleConfig "wildcards/cname" "/dev/null" dnsRoot ["root"]
+  ExampleConfig "wildcards/cname" dnsRoot ["root"]
     [ query (gr dnsRoot) (gr RT.TXT) (gr aSub) noValidate ad0 ]
     [ query Nothing (gr RT.TXT) (gr tooLongWildcardName) Nothing Nothing ]
 
 incompleteZoneCutOld, incompleteZoneCutNew :: ExampleConfig
 incompleteZoneCutOld =
-  ExampleConfig "misconfigs/incomplete-zone-cut/old" "/dev/null" dnsRoot ["root"]
+  ExampleConfig "misconfigs/incomplete-zone-cut/old" dnsRoot ["root"]
     [ query (gr dnsRoot) (gr RT.TXT) (gr exampleCom) noValidate ad0
     , query (gr dnsRoot) (gr RT.A) (gr aCom) noValidate ad0
     , query (gr dnsRoot) (gr RT.TXT) (gr bCom) noValidate ad0 ]
     []
 incompleteZoneCutNew =
-  ExampleConfig "misconfigs/incomplete-zone-cut/new" "/dev/null" dnsRoot ["root", "com."]
+  ExampleConfig "misconfigs/incomplete-zone-cut/new" dnsRoot ["root", "com."]
     [ query (gr dnsRoot) (gr RT.TXT) (gr exampleCom) noValidate ad0
     , query (gr dnsRoot) (gr RT.SOA) (gr com) noValidate ad0 ]
     [ query (gr dnsRoot) (gr RT.A) (gr aCom) Nothing Nothing
@@ -604,17 +589,17 @@ incompleteZoneCutNew =
 
 shortLongWildcard :: ExampleConfig
 shortLongWildcard =
-  ExampleConfig "dname/wildcard-to-dname/old" "/dev/null" dnsRoot ["root"] [] []
+  ExampleConfig "dname/wildcard-to-dname/old" dnsRoot ["root"] [] []
 
 shortLongDNAME :: ExampleConfig
 shortLongDNAME =
-  ExampleConfig "dname/wildcard-to-dname/new" "/dev/null" dnsRoot ["root"] [] []
+  ExampleConfig "dname/wildcard-to-dname/new" dnsRoot ["root"] [] []
 
 moveDownSingle, moveDownDouble :: ExampleConfig
 moveDownSingle =
-  ExampleConfig "wildcards/move-down" "/dev/null" dnsRoot ["single"] [] []
+  ExampleConfig "wildcards/move-down" dnsRoot ["single"] [] []
 moveDownDouble =
-  ExampleConfig "wildcards/move-down" "/dev/null" dnsRoot ["double"] [] []
+  ExampleConfig "wildcards/move-down" dnsRoot ["double"] [] []
 
 dnsRoot, com, net, de, exampleZone, aExample, bExample, aCom, bCom, aaaaCom, subACom, aSubSubSubCom, xWildcardCom :: Name String
 rootNet, subRootNet, nsCom, nsBCom, nsNet, fnniFnniNet, fnniFnniFnniFnniNet, subExample :: Name String
@@ -724,19 +709,17 @@ queryTerms mZone mRtype mQname mVerification mAuth = do
 
 resolvableQueries :: ExampleConfig -> IO (S.Set Fact)
 resolvableQueries config = do
-  (roots, keys, zones) <- loadConfig config
+  (roots, zones) <- loadConfig config
   failLeft $ runFresh $ runExceptT $ do
-    rules <- compileConfig roots keys zones
+    rules <- compileConfig roots zones
     lift $ immediateConsequences rules
 
-loadConfig :: ExampleConfig -> IO (Name String, [RRSet String], [Zone ConstrainedLabel])
+loadConfig :: ExampleConfig -> IO (Name String, [Zone ConstrainedLabel])
 loadConfig config = do
   parsed <- parseZoneFiles zoneWellformed (map (directory </>) (configFiles config))
   let issues = map snd parsed
-  if all null issues then do
-    let zones = map fst parsed
-    keys <- parseDS (directory </> configRootDS config)
-    return (configRootZone config, keys, zones)
+  if all null issues then
+    return (configRootZone config, map fst parsed)
   else
     let errs = filter (not . null . snd) $ zip (configFiles config) issues
     in  fail $ unlines ["the following well-formedness errors were encountered", show errs]
@@ -745,11 +728,11 @@ loadConfig config = do
 
 regressionTest :: ExampleConfig -> ExampleConfig -> [Term] -> [Term] -> Assertion
 regressionTest oldConfig newConfig expected unexpected = do
-  (oldRoots, oldKeys, oldZones) <- loadConfig oldConfig
-  (newRoots, newKeys, newZones) <- loadConfig newConfig
+  (oldRoots, oldZones) <- loadConfig oldConfig
+  (newRoots, newZones) <- loadConfig newConfig
   regressions <- failLeft $ runFresh $ runExceptT $ do
-    oldRules <- compileConfig oldRoots oldKeys oldZones
-    newRules <- compileConfig newRoots newKeys newZones
+    oldRules <- compileConfig oldRoots oldZones
+    newRules <- compileConfig newRoots newZones
     oldFacts <- lift $ allResolvable oldRoots <$> immediateConsequences oldRules
     newFacts <- lift $ allResolvable newRoots <$> immediateConsequences newRules
     except $ runExcept $ computeRegressions oldFacts newFacts

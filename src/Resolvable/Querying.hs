@@ -126,7 +126,7 @@ getRules = do
   let dat = dnsData qst
       rootNSes = nameServers root dat
       zones = map compileWildcardsLiteral $ cachedZones dat
-  compiled <- either Ex.throwE return $ runFresh $ Ex.runExceptT $ compileConfig root (trustAnchors qst) zones
+  compiled <- either Ex.throwE return $ runFresh $ Ex.runExceptT $ compileConfig root zones
   -- Can use map monotonic because rule ordering ignores annotation
   let rs = S.mapMonotonic annot compiled
   return $ S.insert (rootRule rootNSes) rs

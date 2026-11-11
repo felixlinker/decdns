@@ -28,26 +28,23 @@ main = do
   (cmd, args) <- popArg commandArgs
   case cmd of
     "pl-resolvable" -> do
-      keysPath:rootZ:zones <- return args
-      keys <- parseDS keysPath
+      rootZ:zones <- return args
       rootZoneName <- parseNameM rootZ
       cfg <- parseZones zones
-      rules <- failLeftS $ runFresh $ runExceptT $ compileConfig rootZoneName keys cfg
+      rules <- failLeftS $ runFresh $ runExceptT $ compileConfig rootZoneName cfg
       print $ fact () (TFunctor "starting_zone" [nameTerm rootZoneName])
       putStr (showKnowledgeBase $ S.toList rules)
     "resolves" -> do
-      keysPath:rootZ:zones <- return args
-      keys <- parseDS keysPath
+      rootZ:zones <- return args
       rootZoneName <- parseNameM rootZ
       cfg <- parseZones zones
-      res <- failLeftS $ runFresh $ runExceptT $ compileConfig rootZoneName keys cfg >>= lift . immediateConsequences
+      res <- failLeftS $ runFresh $ runExceptT $ compileConfig rootZoneName cfg >>= lift . immediateConsequences
       putStrLn $ showKnowledgeBase $ map toRule $ S.toList res
     "resolvable" -> do
-      keysPath:rootZ:zones <- return args
-      keys <- parseDS keysPath
+      rootZ:zones <- return args
       rootZoneName <- parseNameM rootZ
       cfg <- parseZones zones
-      res <- failLeftS $ runFresh $ runExceptT $ compileConfig rootZoneName keys cfg >>= lift . immediateConsequences
+      res <- failLeftS $ runFresh $ runExceptT $ compileConfig rootZoneName cfg >>= lift . immediateConsequences
       putStrLn $ showKnowledgeBase $ map toRule $ S.toList $ allResolvable rootZoneName res
     "parse-only" -> do
       parsed <- parseZones args
@@ -65,16 +62,14 @@ main = do
       when (null as) (putStrLn "no response")
       mapM_ (print . fact ()) as
     _ | cmd `elem` ["regressions", "gains"] -> do
-        keysPathOld:keysPathNew:rootZ:args' <- return args
-        keysOld <- parseDS keysPathOld
-        keysNew <- parseDS keysPathNew
+        rootZ:args' <- return args
         rootZoneName <- parseNameM rootZ
         (old, new) <- sepBy "::" args'
         oldRecs <- parseZones old
         newRecs <- parseZones new
         changes <- failLeftS $ runFresh $ runExceptT $ do
-          oldRecsC <- compileConfig rootZoneName keysOld oldRecs
-          newRecsC <- compileConfig rootZoneName keysNew newRecs
+          oldRecsC <- compileConfig rootZoneName oldRecs
+          newRecsC <- compileConfig rootZoneName newRecs
           oldFacts <- lift $ allResolvable rootZoneName <$> immediateConsequences oldRecsC
           newFacts <- lift $ allResolvable rootZoneName <$> immediateConsequences newRecsC
           let regressions = computeRegressions oldFacts newFacts
