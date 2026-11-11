@@ -132,7 +132,7 @@ getRules = do
   return $ S.insert (rootRule rootNSes) rs
   where
     annot :: Rule RComp -> Rule (Maybe T.Type)
-    annot = fmap (Just . fromType)
+    annot = fmap fromType
 
 newtype ZoneCache = ZoneCache
   { recordsByZone :: M.Map (Origin, Name String) (S.Set StandardRecord) }

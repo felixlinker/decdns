@@ -55,7 +55,7 @@ captureListTail captureWith t = case toView t of
 
 data RComp = RComp
   { rid :: Int
-  , fromType :: T.Type }
+  , fromType :: Maybe T.Type }
   deriving (Eq, Ord)
 
 synthesisCases :: [ConstrainedName -> Fresh (Term, [Term])]
@@ -64,31 +64,31 @@ synthesisCases = [nameWithoutSynthesis', nameWithSynthesis]
     nameWithoutSynthesis' :: ConstrainedName -> Fresh (Term, [Term])
     nameWithoutSynthesis' n = return (nameWithoutSynthesis n, [])
 
-resolvableBase :: ZoneNSesT -> ConstrainedName -> Bool -> ConstrainedRRSet -> Fresh (S.Set (Rule RComp))
-resolvableBase nses zone isReferral (Named n rds@((RData _ _ ty) NE.:| _)) =
+resolvableBase :: ZoneNSesT -> Term -> Bool -> ConstrainedRRSet -> Fresh (S.Set (Rule RComp))
+resolvableBase nses zoneT isReferral (Named n rds@((RData _ _ ty) NE.:| _)) =
   foreachM synthesisCases $ \synth -> do
     (n', cs) <- synth n
     ra <- rann
     return $ S.singleton $ Rule ra (resolves nses (typeTerm ty) zoneTerm zoneTerm n' (rrsetTerm rds) bot noVal (ad 0)) cs
     where
       zoneTerm :: Term
-      zoneTerm = if isReferral then referralZone else nameWithoutSynthesis zone
+      zoneTerm = if isReferral then referralZone else zoneT
 
       rann :: Fresh RComp
       rann = do
         ruleId <- freshId
-        return $ RComp ruleId (toType ty)
+        return $ RComp ruleId (Just $ toType ty)
 
 dnssecTypeNeqs :: Term -> [Term]
 dnssecTypeNeqs t = map ($ t) [(\= dsType), (\= dnskeyType), (\= rrsigType), (\= nsecType), (\= nsec3Type)]
 
-resolvableStep :: RootZoneT -> ZoneNSesT -> ZoneNSesT -> ConstrainedName -> ConstrainedRRSet -> Fresh (S.Set (Rule RComp))
-resolvableStep rootZ roots nses (nameWithoutSynthesis -> zone) rrset@(Named n rs) = go (rrsetType rrset)
+resolvableStep :: RootZoneT -> ZoneNSesT -> ZoneNSesT -> Term -> ConstrainedRRSet -> Fresh (S.Set (Rule RComp))
+resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
   where
     rannot :: T.Type -> Fresh RComp
     rannot ty = do
       ruleId <- freshId
-      return $ RComp ruleId ty
+      return $ RComp ruleId (Just ty)
 
     ownerNoSynth :: Term
     ownerNoSynth = nameWithoutSynthesis n
@@ -208,27 +208,16 @@ resolvableStep rootZ roots nses (nameWithoutSynthesis -> zone) rrset@(Named n rs
       T.RRSIG -> foreachM (map (exceptUnsafe asRRSigData . rtype) $ NE.toList rs) $
         \sig@(RRSIGData cov _ _ _ _ _ _ _ _) ->
         foreachM synthesisCases $ \synth -> do
-          dnskeyRule <- do
-            (t, nSigned, d, kAuth, dKey) <- freshVars5 ("T", "N", "D", "K", "D_Key")
-            kSig <- wildcard
-            rann <- rannot r
-            return $ Rule rann
-              (resolves nses t zone zone nSigned d bot (val kAuth) (ad 1))
-              [ resolves nses t zone zone nSigned d bot (val kSig) (ad 1)
-              , resolves nses dnskeyType zone zone zone dKey bot (val kAuth) (ad 1)
-              , member kSig dKey ]
-          rrsigRule <- do
-            (n', cs) <- synth n
-            (d, d_KEY, kSig) <- freshVars3 ("D", "D_KEY", "K_Sig")
-            rann <- rannot r
-            return $ S.singleton $ Rule rann
-              (resolves nses (ttypeTerm cov) zone zone n' d bot (val kSig) (ad 1))
-              (cs ++  [ isName n'
-                      , resolves nses (ttypeTerm cov) zone zone n' d bot noVal (ad 0)
-                      , resolves nses dnskeyType zone zone zone d_KEY bot noVal (ad 0)
-                      , member kSig d_KEY
-                      , rrsigValid ownerNoSynth d (TComplex (RRSIG sig)) kSig ])
-          return $ if cov == T.DNSKEY then S.insert dnskeyRule rrsigRule else rrsigRule
+          (n', cs) <- synth n
+          (d, d_KEY, kSig) <- freshVars3 ("D", "D_KEY", "K_Sig")
+          rann <- rannot r
+          return $ S.singleton $ Rule rann
+            (resolves nses (ttypeTerm cov) zone zone n' d bot (val kSig) (ad 1))
+            (cs ++  [ isName n'
+                    , resolves nses (ttypeTerm cov) zone zone n' d bot noVal (ad 0)
+                    , resolves nses dnskeyType zone zone zone d_KEY bot noVal (ad 0)
+                    , member kSig d_KEY
+                    , rrsigValid ownerNoSynth d (TComplex (RRSIG sig)) kSig ])
       T.A -> return S.empty
       T.AAAA -> return S.empty
       T.TXT -> return S.empty
@@ -241,7 +230,7 @@ resolvableStep rootZ roots nses (nameWithoutSynthesis -> zone) rrset@(Named n rs
       T.DS -> return S.empty
       T.DNSKEY -> return S.empty
 
-compileRRSet :: RootZoneT -> ZoneNSesT -> ZoneNSesT -> ConstrainedName -> Bool -> ConstrainedRRSet -> Fresh (S.Set (Rule RComp))
+compileRRSet :: RootZoneT -> ZoneNSesT -> ZoneNSesT -> Term -> Bool -> ConstrainedRRSet -> Fresh (S.Set (Rule RComp))
 compileRRSet rootZ roots nses zone isReferral rs =
   (<>) <$> resolvableBase nses zone isReferral rs <*> resolvableStep rootZ roots nses zone rs
 
@@ -255,15 +244,30 @@ trustedKey (Named n dsData) = undefined
 fromZone :: RootZoneT -> ZoneNSesT -> Zone ConstrainedLabel -> Fresh (S.Set (Rule RComp))
 fromZone rootZ roots z = do
     let (z', referrals) = collectReferrals z
+    zkRule <- zonekeyRule
     authoritative <- mapM (comp False) (allRRSets z')
     nonAuthoritative <-  mapM (comp True) referrals
-    return $ mconcat (authoritative ++ nonAuthoritative)
+    return $ zkRule `S.insert` mconcat (authoritative ++ nonAuthoritative)
   where
     zoneNSesT :: ZoneNSesT
     zoneNSesT = nsesTerm $ fromMaybe (error "invariant error") (apexNameServers z)
 
+    zoneT :: Term
+    zoneT = nameWithoutSynthesis $ zoneName z
+
     comp :: Bool -> ConstrainedRRSet -> Fresh (S.Set (Rule RComp))
-    comp = compileRRSet rootZ roots zoneNSesT (zoneName z)
+    comp = compileRRSet rootZ roots zoneNSesT zoneT
+
+    zonekeyRule :: Fresh (Rule RComp)
+    zonekeyRule = do
+      (t, nSigned, d, kAuth, dKey) <- freshVars5 ("T", "N", "D", "K", "D_Key")
+      kSig <- wildcard
+      ruleId <- freshId
+      return $ Rule (RComp ruleId Nothing)
+        (resolves zoneNSesT t zoneT zoneT nSigned d bot (val kAuth) (ad 1))
+        [ resolves zoneNSesT t zoneT zoneT nSigned d bot (val kSig) (ad 1)
+        , resolves zoneNSesT dnskeyType zoneT zoneT zoneT dKey bot (val kAuth) (ad 1)
+        , member kSig dKey ]
 
 compileConfig :: Name String -> [RRSet String] -> [Zone ConstrainedLabel] -> ExceptT String Fresh (S.Set (Rule RComp))
 compileConfig rootZoneName dsData zones = do
