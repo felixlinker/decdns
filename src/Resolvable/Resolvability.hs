@@ -172,48 +172,34 @@ resolvableStep rootZ roots nses (nameWithoutSynthesis -> zone) rrset@(Named n rs
             ]
       T.CNAME ->
         let cname = maybe (error "invariant error") nameTerm (getAliased rrset)
-        in foreachM synthesisCases $ \synth -> S.fromList <$> sequence
-        [ do  -- Authenticated
+        in foreachM synthesisCases $ \synth -> S.singleton <$> do
           (n', cs) <- synth n
-          (t, zOrg, d, kVal, adFinal, adCNAME, adAlias) <- freshVars7 ("T", "Z_Org", "D", "K_Val", "K_Sig", "K_CNAME", "K_Alias")
+          (t, zOrg, d, kVal, adAnswer, adCNAME, adAlias) <- freshVars7 ("T", "Z_Org", "D", "K_Val", "AD_Answer", "AD_CNAME", "AD_Alias")
           targetAlias <- wildcard
           rann <- rannot r
-          return $ Rule rann (resolves roots t rootZ zOrg n' d top kVal adFinal)
+          return $ Rule rann (resolves roots t rootZ zOrg n' d top kVal adAnswer)
             (cs ++ dnssecTypeNeqs t ++
               [ t \= cnameType
+              , zOrg \= referralZone
               , resolves roots cnameType rootZ zone ownerNoSynth (rrsetTerm rs) bot kVal adCNAME
               , resolves roots t rootZ zOrg cname d targetAlias kVal adAlias
-              , minTerm adCNAME adAlias adFinal ]) ]
-      T.DNAME -> return S.empty
-      --   let dname = maybe (error "invariant error") nameTerm (getAliased rrset)
-      --   in S.fromList <$> sequence
-      --   [ do  -- Unauthenticated
-      --     (l, nTail, t, d, targetZone) <- freshVars5 ("L", "N", "T", "D", "Z")
-      --     let rewrite = injectLast l . captureListTail nTail
-      --     let n' = rewrite ownerNoSynth
-      --     -- Do not expect wildcard neq constraints on DNAME records
-      --     targetAlias <- wildcard
-      --     rann <- rannot r
-      --     return $ Rule rann (resolves nses t zone n' d top bot (ad 0))
-      --       (dnssecTypeNeqs t ++
-      --         [ targetZone \= referralZone
-      --         , isName n'
-      --         , resolves roots t targetZone (rewrite dname) d targetAlias bot (ad 0) ])
-      --   , do  -- Authenticated
-      --     (l, nTail, t, d, a, aDNAME, aAlias, targetZone) <- freshVars8 ("L", "N", "T", "D", "A_Answer", "A_DNAME", "A_Alias", "Z")
-      --     dnameZone <- wildcard
-      --     let rewrite = injectLast l . captureListTail nTail
-      --     let n' = rewrite ownerNoSynth
-      --     -- Do not expect wildcard neq constraints on DNAME records
-      --     targetAlias <- wildcard
-      --     rann <- rannot r
-      --     return $ Rule rann (resolves nses t zone n' d top top a)
-      --       (dnssecTypeNeqs t ++
-      --         [ targetZone \= referralZone
-      --         , isName n'
-      --         , resolves roots dnameType dnameZone ownerNoSynth (rrsetTerm rs) bot top aDNAME
-      --         , resolves roots t targetZone (rewrite dname) d targetAlias top aAlias
-      --         , minTerm aDNAME aAlias a ]) ]
+              , minTerm adCNAME adAlias adAnswer ])
+      T.DNAME ->
+        let dname = maybe (error "invariant error") nameTerm (getAliased rrset)
+        in S.singleton <$> do
+          (l, nTail, t, zOrg, d, kVal, adAnswer, adDNAME, adAlias) <- freshVars9 ("L", "N", "T", "Z_Org", "D", "K_Val", "AD_Answer", "AD_DNAME", "AD_Alias")
+          let rewrite = injectLast l . captureListTail nTail
+          let n' = rewrite ownerNoSynth
+          -- Do not expect wildcard neq constraints on DNAME records
+          targetAlias <- wildcard
+          rann <- rannot r
+          return $ Rule rann (resolves roots t rootZ zOrg n' d top kVal adAnswer)
+            (dnssecTypeNeqs t ++
+              [ zOrg \= referralZone
+              , isName n'
+              , resolves roots dnameType rootZ zone ownerNoSynth (rrsetTerm rs) bot kVal adDNAME
+              , resolves roots t rootZ zOrg (rewrite dname) d targetAlias kVal adAlias
+              , minTerm adDNAME adAlias adAnswer ])
       -- TODO: Check that sigName is the name of the zone containing the record;
       -- does that mean there ex. a corresponding SOA record? Could be, but seems
       -- technically wrong as there could be intermediate SOA records. It could be
