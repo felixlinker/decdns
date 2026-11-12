@@ -1,11 +1,12 @@
 module CLI (main) where
 
 import Arguments
+import DNS.Name (Name)
 import DNS.ZoneFile (allRecords, Zone, AZone (zoneName))
 import DNS.Wellformedness ( Issue, isFatal, zoneWellformed )
 import NameConstraint (toStandardRecord, ConstrainedLabel)
 import Parsing
-import Resolvable.Consequences (allResolvable, immediateConsequences, toRule)
+import Resolvable.Consequences (allResolvable, immediateConsequences, resolutionOrder, toRule)
 import Resolvable.Prolog.Core
 import Resolvable.Querying (resolve)
 import Resolvable.Resolvability
@@ -28,24 +29,14 @@ main = do
   (cmd, args) <- popArg commandArgs
   case cmd of
     "pl-resolvable" -> do
-      rootZ:zones <- return args
-      rootZoneName <- parseNameM rootZ
-      cfg <- parseZones zones
-      rules <- failLeftS $ runFresh $ runExceptT $ compileConfig rootZoneName cfg
-      print $ fact () (TFunctor "starting_zone" [nameTerm rootZoneName])
+      (rootZ, rules) <- loadConfig args
+      print $ fact () (TFunctor "starting_zone" [nameTerm rootZ])
       putStr (showKnowledgeBase $ S.toList rules)
-    "resolves" -> do
-      rootZ:zones <- return args
-      rootZoneName <- parseNameM rootZ
-      cfg <- parseZones zones
-      res <- failLeftS $ runFresh $ runExceptT $ compileConfig rootZoneName cfg >>= lift . immediateConsequences
-      putStrLn $ showKnowledgeBase $ map toRule $ S.toList res
-    "resolvable" -> do
-      rootZ:zones <- return args
-      rootZoneName <- parseNameM rootZ
-      cfg <- parseZones zones
-      res <- failLeftS $ runFresh $ runExceptT $ compileConfig rootZoneName cfg >>= lift . immediateConsequences
-      putStrLn $ showKnowledgeBase $ map toRule $ S.toList $ allResolvable rootZoneName res
+    _ | cmd `elem` ["resolves", "resolvable"] -> do
+      (rootZ, rules) <- loadConfig args
+      let res = runFresh $ immediateConsequences rules
+      let facts = if cmd == "resolvable" then allResolvable rootZ res else res
+      putStrLn $ showKnowledgeBase $ map toRule $ S.toList facts
     "parse-only" -> do
       parsed <- parseZones args
       mapM_ printZone parsed
@@ -62,22 +53,26 @@ main = do
       when (null as) (putStrLn "no response")
       mapM_ (print . fact ()) as
     _ | cmd `elem` ["regressions", "gains"] -> do
-        rootZ:args' <- return args
-        rootZoneName <- parseNameM rootZ
-        (old, new) <- sepBy "::" args'
-        oldRecs <- parseZones old
-        newRecs <- parseZones new
+        (old, new) <- sepBy "::" args
+        (oldRootZ, oldRules) <- loadConfig old
+        (newRootZ, newRules) <- loadConfig new
         changes <- failLeftS $ runFresh $ runExceptT $ do
-          oldRecsC <- compileConfig rootZoneName oldRecs
-          newRecsC <- compileConfig rootZoneName newRecs
-          oldFacts <- lift $ allResolvable rootZoneName <$> immediateConsequences oldRecsC
-          newFacts <- lift $ allResolvable rootZoneName <$> immediateConsequences newRecsC
+          oldFacts <- lift $ allResolvable oldRootZ <$> immediateConsequences oldRules
+          newFacts <- lift $ allResolvable newRootZ <$> immediateConsequences newRules
           let regressions = computeRegressions oldFacts newFacts
           let gains = computeRegressions newFacts oldFacts
           if cmd == "regressions" then regressions else gains
         mapM_ print $ S.map toRule changes
       | otherwise -> fail "unknown command"
   where
+    loadConfig :: [String] -> IO (Name String, S.Set (Rule RComp))
+    loadConfig arguments = do
+      (rootZ, zones) <- popArg arguments
+      rootZoneName <- parseNameM rootZ
+      zs <- parseZones zones
+      cfg <- failLeftS $ runFresh $ runExceptT $ compileConfig rootZoneName zs
+      return (rootZoneName, cfg)
+
     printZone :: Zone ConstrainedLabel -> IO ()
     printZone z = do
       putStrLn $ unwords ["% Zone", show $ zoneName z]

@@ -43,28 +43,30 @@ Available commands are:
   These records are considered trusted and used to authenticate the root DNSKEY RRSet.
   The response to the query will be printed as a `query` fact.
 
-- `resolvable ROOT_KEYS ROOT_ZONE_NAME [zone files...]`:
+- `resolvable ROOT_ZONE_NAME [zone files...]`:
   Reason statically about all supplied zones.
   Resolution starts at the apex of the zone `ROOT_ZONE_NAME`, which must be supplied as one of the input zone files.
   `ROOT_ZONE_NAME` must be fully qualified, for example `com.` or `.`.
   The root keys file contains trusted DS records in zone-file format; it may be empty for unsigned zones, e.g., `/dev/null`.
   Output is printed to stdout as Prolog facts.
 
-- `pl-resolvable ROOT_KEYS ROOT_ZONE_NAME [zone files...]`:
+- `pl-resolvable ROOT_ZONE_NAME [zone files...]`:
   Compile a list of zone files to a Prolog program that can reason about resolvability and print it to stdout.
   Arguments are the same as for the `resolvable` command.
   This command's output can be used with our SWI-Prolog integration (see `prolog/README`).
 
-- `resolves ROOT_KEYS ROOT_ZONE_NAME [zone files...]`:
+- `resolves ROOT_ZONE_NAME [zone files...]`:
   Accepts the same arguments as `resolvable`, and prints the full resolution facts, i.e., omits the projection to the `resolvable` predicate.
 
-- `regressions ROOT_KEYS_OLD ROOT_KEYS_NEW ROOT_ZONE_NAME [old zone files...] :: [new zone files...]`:
+- `regressions [old] :: [new]`:
   Reason statically about a list of old and new zone files and compute regressions in resolvability, i.e., compute which queries cannot be resolved in the new configuration but could be resolved in the old configuration.
-  Arguments are as with the previous commands, but the list of zone files reflect the old and new configuration respectively.
+  Each configuration is compiled separately.
+  The arguments in `[old]` and `[new]` are as for `resolvable` but for the old and new zone respectively.
+
   Output is printed to stdout as logical formulas.
   Note that while these formulas may appear to follow Prolog syntax, they are not valid logic programming rules because they can use negation (`not`) and universal quantification (`forall`).
 
-- `gains ROOT_KEYS_OLD ROOT_KEYS_NEW ROOT_ZONE_NAME [old zone files...] :: [new zone files...]`:
+- `gains [old] :: [new]`:
   Same as `regressions` but computes which queries can be resolved in the new configuration that could not be resolved in the old configuration.
 
 - `parse-only [zone files...]`:
@@ -101,7 +103,7 @@ In that example, there are first two TXT records with a wildcard owner name; one
 Then, the record with the short label is transformed into a corresponding DNAME record aliasing to the long name.
 
 ```pl
-% decdns regressions /dev/null /dev/null . examples/dname/wildcard-to-dname/old/root :: examples/dname/wildcard-to-dname/new/root
+% decdns regressions . examples/dname/wildcard-to-dname/old/root :: . examples/dname/wildcard-to-dname/new/root
 resolvable('txt', ['short', V0 | V1], bot()) :- dif(V0, '*'), not(isName(['loooooooooooooooooooooooooooooooooooooooooooooooooooooooooooong', V0 | V1])), isName(['short', V0 | V1]).
 ```
 
