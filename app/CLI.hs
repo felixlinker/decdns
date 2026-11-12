@@ -32,6 +32,9 @@ main = do
       (rootZ, rules) <- loadConfig args
       print $ fact () (TFunctor "starting_zone" [nameTerm rootZ])
       putStr (showKnowledgeBase $ S.toList rules)
+    "graph" -> do
+      (_, rules) <- loadConfig args
+      print $ runFresh $ resolutionOrder rules
     _ | cmd `elem` ["resolves", "resolvable"] -> do
       (rootZ, rules) <- loadConfig args
       let res = runFresh $ immediateConsequences rules

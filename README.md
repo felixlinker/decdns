@@ -58,6 +58,9 @@ Available commands are:
 - `resolves ROOT_ZONE_NAME [zone files...]`:
   Accepts the same arguments as `resolvable`, and prints the full resolution facts, i.e., omits the projection to the `resolvable` predicate.
 
+- `graph ROOT_ZONE_NAME [zone files...]`
+  Prints the compiled rule dependency graph to stdout in Graphviz DOT format. Nodes use numeric rule IDs and edges point from a rule to a rule it depends on.
+
 - `regressions [old] :: [new]`:
   Reason statically about a list of old and new zone files and compute regressions in resolvability, i.e., compute which queries cannot be resolved in the new configuration but could be resolved in the old configuration.
   Each configuration is compiled separately.
