@@ -49,6 +49,8 @@ data TermView = TVList Term Term
               | TVClosestEncloser Term Term Term Term Term
               | TVNSEC3Unsigned Term Term Term
               | TVKeyTag Term Term
+              | TVVal Term
+              | TVNoVal
               | TVAd Bool
               | TVFunctor String [ Term ]
               | TVEmptyList
@@ -119,6 +121,12 @@ toView (TFunctor n args)
     _ -> undefined
   | n == keyTagSym = case args of
     [ key, tag ] -> TVKeyTag key tag
+    _ -> undefined
+  | n == valSym = case args of
+    [ key ] -> TVVal key
+    _ -> undefined
+  | n == noValSym = case args of
+    [] -> TVNoVal
     _ -> undefined
   | n == adSym = case map toView args of
     [ TVInt 0 ] -> TVAd False
@@ -195,6 +203,8 @@ fromView (TVNSECUnsigned nam nsecDat) = nsecUnsigned nam nsecDat
 fromView (TVClosestEncloser nam exNam exDat nonExNam nonExDat) = closestEncloser nam exNam exDat nonExNam nonExDat
 fromView (TVNSEC3Unsigned nam hashedNam nsecDat) = nsec3Unsigned nam hashedNam nsecDat
 fromView (TVKeyTag key tag) = keyTag key tag
+fromView (TVVal key) = val key
+fromView TVNoVal = noVal
 fromView (TVAd b) = ad (fromEnum b)
 fromView (TVFunctor n args) = TFunctor n args
 fromView TVEmptyList = TEmptyList
