@@ -130,7 +130,6 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
                   ])
             , do  -- NSEC for unsigned subzone
                 (nTail, t, zOrg, d, dNSEC, kValNSEC) <- freshVars6 ("N", "T", "Z", "D", "D_NSEC", "K_NSEC")
-                childKey <- wildcard
                 let n' = captureListTail nTail ownerNoSynth
                 rann <- rannot r
                 return $ S.singleton $ Rule rann (resolves nses t zone zOrg n' d bot (val kValNSEC) (ad 0))
@@ -139,10 +138,9 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
                   , resolves nses nsecType zone zone ownerNoSynth (list [dNSEC]) bot (val kValNSEC) (ad 1)
                   , nsecUnsigned ownerNoSynth dNSEC
                   , zone \= zOrg
-                  , resolves nses t zone zOrg n' d bot childKey (ad 1) ])
+                  , resolves nses t zone zOrg n' d bot noVal (ad 0) ])
             , do  -- NSEC3 for owner for unsigned subzone
                 (nTail, t, zOrg, d, nsecV, dNSEC, kValNSEC) <- freshVars7 ("N", "T", "Z_Org", "D", "N_NSEC", "D_NSEC", "K_NSEC")
-                childVal <- wildcard
                 let nNSEC = injectLast nsecV zone
                 let n'' = captureListTail nTail ownerNoSynth
                 rann <- rannot r
@@ -152,10 +150,9 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
                   , resolves nses nsec3Type zone zone nNSEC (list [dNSEC]) bot (val kValNSEC) (ad 1)
                   , nsec3Unsigned ownerNoSynth nNSEC dNSEC
                   , zone \= zOrg
-                  , resolves nses t zone zOrg n'' d bot childVal (ad 1) ])
+                  , resolves nses t zone zOrg n'' d bot noVal (ad 0) ])
             , do  -- NSEC3 closest encloser proof for unsigned subzone
               (nTail, t,  zOrg, d, nsecV, nsecV', dNSEC, dNSEC', kValNSEC) <- freshVars9 ("N", "T", "Z_Org", "D", "N_NSEC", "N_NSEC", "D_NSEC", "D_NSEC", "K_NSEC")
-              childVal <- wildcard
               let n'' = captureListTail nTail ownerNoSynth
               let nNSEC = injectLast nsecV zone
               let nNSEC' = injectLast nsecV' zone
@@ -167,7 +164,7 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
                 , resolves nses nsec3Type zone zone nNSEC' (list [dNSEC']) bot (val kValNSEC) (ad 1)
                 , closestEncloser ownerNoSynth nNSEC dNSEC nNSEC' dNSEC'
                 , zone \= zOrg
-                , resolves nses t zone zOrg n'' d bot childVal (ad 1) ])
+                , resolves nses t zone zOrg n'' d bot noVal (ad 0) ])
             ]
       T.CNAME ->
         let cname = maybe (error "invariant error") nameTerm (getAliased rrset)
