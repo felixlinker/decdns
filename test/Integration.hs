@@ -689,9 +689,10 @@ query :: Maybe (Name String) -> Maybe RT.Type -> Maybe (Name String) -> Maybe Te
 query mZone mRtype mQname mVerification mAuth = runFresh $ do
   servers <- wildcard
   (zone, rtype, qname, ver, auth) <- queryTerms mZone mRtype mQname mVerification mAuth
+  orgZone <- wildcard
   dat <- wildcard
   alias <- wildcard
-  return $ resolves servers rtype zone qname dat alias ver auth
+  return $ resolves servers rtype zone orgZone qname dat alias ver auth
 
 regression :: Maybe RT.Type -> Maybe (Name String) -> Maybe Term -> Term
 regression mRtype mQname mVerification = runFresh $ do
