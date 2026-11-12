@@ -56,6 +56,12 @@ tests =
     , testCase "triangle SCC" (G.tarjan triangle @?= [G.elems triangle])
     , testCase "twoTriangle SCC" (G.tarjan twoTriangle @?= [S.fromList "abc", S.fromList "def"])
     , testCase "acyclic order SCCs" (G.tarjan acyclicOrder @?= map S.singleton (S.toList $ G.elems acyclicOrder))
+    , testCase "acyclic order topo sorted" $ do
+          let topo = map fst <$> G.toTopoList acyclicOrder
+          -- First two elements must be a and x, in any order
+          S.fromList . take 2 <$> topo @?= Just (S.fromList "ax")
+          -- Other elements have strict order
+          drop 2 <$> topo @?= Just ['b', 'c', 'd']
     ]
 
 prop_edgesInvariant :: [(Char, Char)] -> Bool

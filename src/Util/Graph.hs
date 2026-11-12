@@ -8,6 +8,7 @@ module Util.Graph
   , toList
   , toFlatList
   , toAscList
+  , toTopoList
   , fromList
   , next
   , leaves
@@ -22,7 +23,7 @@ module Util.Graph
   , tarjan ) where
 
 import qualified Control.Monad.Trans.State as St
-import Control.Monad (foldM)
+import Control.Monad (foldM, guard)
 import qualified Data.Map as M
 import qualified Data.Set as S
 import Data.List (partition)
@@ -54,6 +55,18 @@ toFlatList = concatMap (\(a, as) -> Prelude.map (a,) (S.toList as)) . toList
 
 toAscList :: Graph a -> [(a, S.Set a)]
 toAscList = M.toAscList . edges
+
+toTopoList :: Ord a => Graph a -> Maybe [(a, S.Set a)]
+toTopoList = aux S.empty . edges
+  where
+    aux :: Ord a => S.Set a -> M.Map a (S.Set a) -> Maybe [(a, S.Set a)]
+    aux acc m
+      | M.null m = Just []
+      | otherwise =
+        let (ls, rest) = M.partition (S.null . (S.\\ acc)) m
+        in  do
+          guard (not $ Prelude.null ls)
+          (M.toList ls ++) <$> aux (acc <> M.keysSet ls) rest
 
 fromList :: Ord a => [(a, a)] -> Graph a
 fromList = closeLeaves . foldr (\(k, v) -> insertUnsafe k (S.singleton v)) empty
