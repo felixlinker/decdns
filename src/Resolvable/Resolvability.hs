@@ -57,6 +57,9 @@ data RComp = RComp
   , fromType :: Maybe T.Type }
   deriving (Eq, Ord)
 
+instance Show RComp where
+  show r = unwords [ "rule ID:", show (rid r)]
+
 synthesisCases :: [ConstrainedName -> Fresh (Term, [Term])]
 synthesisCases = [nameWithoutSynthesis', nameWithSynthesis]
   where

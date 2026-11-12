@@ -35,6 +35,7 @@ module Resolvable.Prolog.Core
   , renameFunctor
   , subterm
   , Rule(..)
+  , showWithAnnot
   , fact
   , isFact
   , mapRule
@@ -413,6 +414,9 @@ instance forall a. Show (Rule a) where
     Rule _ h [] -> show h ++ "."
     Rule _ h b -> show h ++ " :- " ++ intercalate ", " (map show b) ++ "."
 
+showWithAnnot :: Show a => Rule a -> String
+showWithAnnot r = unwords [show r, "%", show (rannotation r)]
+
 fact :: a -> Term -> Rule a
 fact ann h = Rule ann h []
 
@@ -437,13 +441,13 @@ replaceSingletons r with = mapRule (replace repF) r
     repF v@(TVar n) = if vc n == 1 then with else v
     repF t = t
 
-showKnowledgeBase :: [Rule a] -> String
+showKnowledgeBase :: Show a => [Rule a] -> String
 showKnowledgeBase kb =
   let grouped = groupBy (\r1 r2 -> headName r1 == headName r2) kb
       -- Note that we use negation because facts will have @not . null . rbody@
       -- be @False@, which is ordered before @True@.
       factsFirst = map (sortOn (length . rbody)) grouped
-  in unlines $ map show $ concat factsFirst
+  in unlines $ map showWithAnnot $ concat factsFirst
   where
     headName :: Rule a -> String
     headName (Rule _ (TFunctor n _) _) = n
