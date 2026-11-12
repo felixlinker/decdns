@@ -1,4 +1,5 @@
 {-# LANGUAGE TupleSections #-}
+{-# LANGUAGE FlexibleInstances #-}
 module Resolvable.Resolvability
   ( RComp(..)
   , nsesTerm
@@ -13,6 +14,7 @@ import qualified Data.List.NonEmpty as NE
 import Data.Maybe (fromMaybe)
 import qualified Data.Set as S
 
+import qualified Util.Graph as G
 import NameConstraint
 import Resolvable.Prolog.Core
 import Resolvable.Prolog.TermView
@@ -59,6 +61,20 @@ data RComp = RComp
 
 instance Show RComp where
   show r = unwords [ "rule ID:", show (rid r)]
+
+instance Show (G.Graph (Rule RComp)) where
+  show graph = unlines $
+    ["digraph {"] ++ map node (S.toList $ G.elems graph)
+      ++ map edge (G.toFlatList graph) ++ ["}"]
+    where
+      nodeId :: Rule RComp -> String
+      nodeId = show . rid . rannotation
+
+      node :: Rule RComp -> String
+      node rule = "  " ++ nodeId rule ++ ";"
+
+      edge :: (Rule RComp, Rule RComp) -> String
+      edge (source, target) = "  " ++ nodeId source ++ " -> " ++ nodeId target ++ ";"
 
 synthesisCases :: [ConstrainedName -> Fresh (Term, [Term])]
 synthesisCases = [nameWithoutSynthesis', nameWithSynthesis]
