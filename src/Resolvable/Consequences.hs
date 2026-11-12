@@ -174,13 +174,18 @@ resolvableFact :: Term -> Fact -> Maybe Fact
 resolvableFact startZone (Fact t neqs) = (`Fact` neqs) <$> resolvableFromResolves startZone t
 
 resolvableFromResolves :: Term -> Term -> Maybe Term
-resolvableFromResolves startZone (toView -> TVResolves r@(Resolves { resolvesZone = z, resolvesQType = qt }))
+resolvableFromResolves startZone (toView -> TVResolves r@(Resolves { resolvesZone = z, resolvesQType = qt, resolvesVerify = qv }))
   -- Do not report referral data as resolvable
   | z /= startZone = Nothing
   -- Do not report structural records as resolvable
   | qt `elem` map ttypeTerm [T.CNAME, T.DNAME, T.SOA, T.NS, T.DS, T.DNSKEY, T.NSEC, T.NSEC3, T.NSEC3PARAM, T.RRSIG] = Nothing
-  | otherwise = Just $ resolvable
-    (resolvesQType r)
-    (resolvesQName r)
-    (resolvesVerify r)
+  | otherwise =
+    let resolvableVal = case toView qv of
+          TVNoVal -> bot
+          TVVal _ -> top
+          _ -> error "invariant error"
+    in Just $ resolvable
+      (resolvesQType r)
+      (resolvesQName r)
+      resolvableVal
 resolvableFromResolves _ _ = Nothing

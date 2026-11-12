@@ -39,27 +39,27 @@ tests = testGroup "Examples"
           regressionTest cnameBase cnameBase [] [regression wc wc wc]
       , testCase "base to broken has expected unsigned regression facts" $
           regressionTest cnameBase cnameBroken
-            [ regression (gr RT.A) (gr aCom) noValidate
-            , regression (gr RT.A) (gr bCom) noValidate ]
-            [ regression (gr RT.A) (gr aCom) validate ]
+            [ regression (gr RT.A) (gr aCom) resolvableNoValidate
+            , regression (gr RT.A) (gr bCom) resolvableNoValidate ]
+            [ regression (gr RT.A) (gr aCom) resolvableValidate ]
       , testCase "cyclic-zones loses root access but preserves direct zone access" $
           regressionTest cyclicZonesOld cyclicZonesNew
-            [ regression (gr RT.TXT) (gr exampleCom) noValidate ]
+            [ regression (gr RT.TXT) (gr exampleCom) resolvableNoValidate ]
             []
       , testCase "deleg-inconsistency loses parent access and the removed child address" $
           regressionTest delegInconsistencyOld delegInconsistencyNew
-            [ regression (gr RT.A) (gr aCom) noValidate
-            , regression (gr RT.A) (gr bCom) noValidate ]
+            [ regression (gr RT.A) (gr aCom) resolvableNoValidate
+            , regression (gr RT.A) (gr bCom) resolvableNoValidate ]
             []
       , testCase "denic loses only validation using the missing keys" $
           regressionTest denicOld denicNew
-            [ regression (gr RT.A) (gr nsADe) validate
-            , regression (gr RT.A) (gr nsBDe) validate
-            , regression (gr RT.TXT) (gr aDe) validate
-            , regression (gr RT.TXT) (gr bDe) validate
-            , regression (gr RT.A) (gr xDe) validate
-            , regression (gr RT.A) (gr yDe) validate ]
-            [ regression wc wc noValidate
+            [ regression (gr RT.A) (gr nsADe) resolvableValidate
+            , regression (gr RT.A) (gr nsBDe) resolvableValidate
+            , regression (gr RT.TXT) (gr aDe) resolvableValidate
+            , regression (gr RT.TXT) (gr bDe) resolvableValidate
+            , regression (gr RT.A) (gr xDe) resolvableValidate
+            , regression (gr RT.A) (gr yDe) resolvableValidate ]
+            [ regression wc wc resolvableNoValidate
             , regression wc (gr cDe) wc
             , regression wc (gr zDe) wc ]
       , testCase "lame-deleg loses the old zone from both starting zones" $
@@ -83,14 +83,14 @@ tests = testGroup "Examples"
             []
       , testCase "wildcard-shadowing" $
           regressionTest wildcardShadowingOld wildcardShadowingNew
-            [ regression (gr RT.A) (gr aGtldServers) noValidate
-            , regression (gr RT.TXT) (gr exampleCom) noValidate ]
-            [ regression Nothing (gr nsNet) noValidate ]
+            [ regression (gr RT.A) (gr aGtldServers) resolvableNoValidate
+            , regression (gr RT.TXT) (gr exampleCom) resolvableNoValidate ]
+            [ regression Nothing (gr nsNet) resolvableNoValidate ]
       , testCase "incomplete-zone-cut" $
           regressionTest incompleteZoneCutOld incompleteZoneCutNew
-            [ regression (gr RT.A) (gr aCom) noValidate
-            , regression (gr RT.TXT) (gr bCom) noValidate ]
-            [ regression Nothing (gr exampleCom) noValidate ]
+            [ regression (gr RT.A) (gr aCom) resolvableNoValidate
+            , regression (gr RT.TXT) (gr bCom) resolvableNoValidate ]
+            [ regression Nothing (gr exampleCom) resolvableNoValidate ]
       , testCase "wildcard to DNAME can have regressions" $
           regressionTest shortLongWildcard shortLongDNAME
             [ regression wc (gr longShort) wc ]
@@ -155,10 +155,16 @@ gr :: a -> Maybe a
 gr = Just
 
 validate :: Maybe Term
-validate = Just top
+validate = Just (val $ TVar "ValKey")
+
+resolvableValidate :: Maybe Term
+resolvableValidate = Just top
 
 noValidate :: Maybe Term
-noValidate = Just bot
+noValidate = Just noVal
+
+resolvableNoValidate :: Maybe Term
+resolvableNoValidate = Just bot
 
 ad0 :: Maybe Term
 ad0 = Just $ ad 0
