@@ -12,7 +12,6 @@ import DNS.Record (Type)
 import qualified DNS.RecordType as T
 import Resolvable.Prolog.Symbols
 import Resolvable.Prolog.Core
-import qualified Util.Graph as G
 
 data Resolves = Resolves
   { resolvesNS :: Term
@@ -29,9 +28,6 @@ data Resolves = Resolves
 
 instance Show Resolves where
   show (Resolves ns qtype zone orgZone qname dat alias ver adb) = show $ resolves ns qtype zone orgZone qname dat alias ver adb
-
-instance Show (G.Graph Resolves) where
-  show po = unlines (map (\(l, r) -> show r ++ " < " ++ show l) (G.toFlatList po))
 
 data TermView = TVList Term Term
               | TVMember Term Term

@@ -38,6 +38,18 @@ newtype Graph a = Graph { edges :: M.Map a (S.Set a) }
 instance Foldable Graph where
   foldr f acc = foldr f acc . M.keys . edges
 
+-- TODO: Escape for GraphVIZ
+instance Show a => Show (Graph a) where
+  show graph = unlines $
+    ["digraph {"] ++ Prelude.map node (S.toList $ elems graph)
+      ++ Prelude.map edge (toFlatList graph) ++ ["}"]
+    where
+      node :: a -> String
+      node rule = "  " ++ show rule ++ ";"
+
+      edge :: (a, a) -> String
+      edge (source, target) = "  " ++ show source ++ " -> " ++ show target ++ ";"
+
 empty :: Graph a
 empty = Graph M.empty
 

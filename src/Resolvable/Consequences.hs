@@ -18,20 +18,23 @@ import Data.Either (fromRight)
 import Data.Foldable (Foldable(foldl'))
 import Data.Functor.Identity (Identity)
 import qualified Data.Set as S
-import Data.Maybe (listToMaybe, mapMaybe, isJust)
+import qualified Data.Map as M
+import Data.Maybe (listToMaybe, mapMaybe, isJust, fromMaybe)
 
+import DNS.Name (Name)
+import qualified DNS.RecordType as T
 import qualified Resolvable.Constraint.Store as Store
 import Resolvable.Prolog.Core
 import Resolvable.Prolog.TermView
 import Resolvable.Resolution
 import Resolvable.Unification
+import Resolvable.Resolvability (RComp(rid))
 import qualified Util.Graph as G
+import qualified Util.Container as C
 import qualified Util.CondensationGraph as CG
 import Util.Monad (exceptMaybe)
 import Util.Fixpoint
 import Util.Fresh
-import DNS.Name (Name)
-import qualified DNS.RecordType as T
 
 type CSolver a = Solver Identity a
 
@@ -55,18 +58,23 @@ match (Rule _ (toView -> TVResolves {}) b) (Rule _ h@(toView -> TVResolves {}) _
       return (p, u)
 match _ _ = False
 
-type ResolutionOrder a = G.Graph (Rule a)
+type TaggedRule = C.Tagged Int (Rule RComp)
 
-resolutionOrder :: forall m a. Monad m => S.Set (Rule a) -> FreshT m (ResolutionOrder a)
+taggedRule :: Rule RComp -> TaggedRule
+taggedRule r = C.Tagged (rid $ rannotation r) r
+
+type ResolutionOrder = G.Graph TaggedRule
+
+resolutionOrder :: forall m. Monad m => S.Set (Rule RComp) -> FreshT m ResolutionOrder
 resolutionOrder rs =
   let (facts, rs') = S.partition (not. any isResolves . rbody) rs
-      gInit = foldr (`G.insert` S.empty) G.empty facts
+      gInit = foldr ((`G.insert` S.empty) . taggedRule) G.empty facts
   in  foldM go gInit rs'
   where
-    go :: ResolutionOrder a -> Rule a -> FreshT m (ResolutionOrder a)
+    go :: ResolutionOrder -> Rule RComp -> FreshT m ResolutionOrder
     go ord r = do
       r' <- awayR r
-      return $ G.insert r (S.filter (match r') rs) ord
+      return $ G.insert (taggedRule r) (S.map taggedRule $ S.filter (match r') rs) ord
 
 data Fact = Fact Term Store.ConstraintStore
   deriving (Eq, Ord)
@@ -146,22 +154,26 @@ solve kb addFrom = do
   solved <- mapM (solveBody kb) addFrom
   return $ foldr S.union kb solved
 
-immediateConsequences :: S.Set (Rule a) -> Fresh (S.Set Fact)
+type Conseq = M.Map (S.Set Int) (S.Set Fact)
+
+immediateConsequences :: S.Set (Rule RComp) -> Fresh (S.Set Fact)
 immediateConsequences (S.filter (isResolves . rhead) -> rs) = Store.evalCached $ do
   ord <- lift $ resolutionOrder rs
-  let recursive = S.filter (\i -> i `S.member` G.next ord i) (G.elems ord)
-  rec recursive (CG.fromGraph ord) S.empty
+  let topo      = fromMaybe (error "condensation graph not acyclic") $ G.toTopoList $ CG.fromGraph ord
+  let looping = S.filter (\i -> i `S.member` G.next ord i) (G.elems ord)
+  m <- rec looping M.empty topo
+  return $ S.unions $ M.elems m
   where
-    rec :: S.Set (Rule a) -> CG.CondensationGraph (Rule a) -> S.Set Fact -> CSolver (S.Set Fact)
-    rec recursive ord acc
-      | G.null ord = pure acc
-      | otherwise = do
-          let leaves = G.leaves ord
-          let leafRules = S.toList $ S.unions leaves
-          acc' <- if any ((> 1) . S.size) leaves || any (`S.member` recursive) (S.unions leaves)
-            then solveFixpoint acc leafRules
-            else solve acc leafRules
-          rec recursive (foldr G.remove ord leaves) acc'
+    rec :: S.Set TaggedRule -> Conseq -> [(S.Set TaggedRule, S.Set (S.Set TaggedRule))] -> CSolver Conseq
+    rec _ acc [] = return acc
+    rec looping acc ((trs, deps):rest) = do
+      let cacheK    = C.keysSet trs
+      let solveRs   = map C.value $ S.toList trs
+      let inFacts   = foldr (maybe id (<>) . (`M.lookup` acc) . C.keysSet) S.empty deps
+      fs <- if S.size cacheK > 1 || any (`S.member` looping) trs
+          then solveFixpoint inFacts solveRs
+          else solve inFacts solveRs
+      rec looping (M.insert cacheK fs acc) rest
 
 allResolvable :: Name String -> S.Set Fact -> S.Set Fact
 allResolvable (nameTerm -> startZone) = foldr aux S.empty . S.toList
