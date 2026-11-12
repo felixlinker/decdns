@@ -1,4 +1,5 @@
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE TupleSections #-}
 module Util.Fixpoint
   ( ChangedT
   , Changed
@@ -7,7 +8,6 @@ module Util.Fixpoint
   , changed
   , unchanged
   , fixpointM
-  , fixpoint
   , fixpointSetM
   , fixpointSet
   , fixpointP ) where
@@ -47,13 +47,17 @@ fixpointM f v = St.evalStateT (aux v) False
         then aux acc'
         else return acc'
 
-fixpoint :: (a -> Changed a) -> a -> a
-fixpoint f = runIdentity . fixpointM f
-
-fixpointSetM :: (Foldable t, Monad m, Ord a) => (S.Set a -> m (t a)) -> S.Set a -> m (S.Set a)
-fixpointSetM newF = fixpointM (\acc -> foldM (flip checkInsert) acc =<< lift (newF acc))
+fixpointSetM :: forall t m a. (Foldable t, Monad m, Ord a) => (S.Set a -> m (t a)) -> S.Set a -> m (S.Set a)
+fixpointSetM newF = fmap fst . fixpointM fixpointF . (S.empty,)
   where
-    checkInsert :: (Monad m, Ord a) => a -> S.Set a -> ChangedT m (S.Set a)
+    fixpointF :: (S.Set a, S.Set a) -> ChangedT m (S.Set a, S.Set a)
+    fixpointF (acc, base) = do
+      new <- lift (newF base)
+      acc' <- foldM (flip checkInsert) acc new
+      base' <- foldM (flip checkInsert) base new
+      return (acc', base')
+
+    checkInsert :: a -> S.Set a -> ChangedT m (S.Set a)
     checkInsert = S.alterF (\found -> St.modify (not found ||) >> return True)
 
 fixpointSet :: (Foldable t, Ord a) => (S.Set a -> t a) -> S.Set a -> S.Set a

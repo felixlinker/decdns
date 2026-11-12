@@ -152,7 +152,7 @@ solveFixpoint prog addFrom = fixpointSetM step prog
 solve :: forall a t. Traversable t => S.Set Fact -> t (Rule a) -> CSolver (S.Set Fact)
 solve kb addFrom = do
   solved <- mapM (solveBody kb) addFrom
-  return $ foldr S.union kb solved
+  return $ S.unions solved
 
 type Conseq = M.Map (S.Set Int) (S.Set Fact)
 
