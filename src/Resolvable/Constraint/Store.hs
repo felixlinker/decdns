@@ -36,7 +36,7 @@ import qualified Resolvable.Constraint.Neqs as N
 import Resolvable.Constraint.Solving
 import Util.List
 
-simplifyTEx :: Term -> Ex.Except String Bool
+simplifyTEx :: STerm -> Ex.Except String Bool
 simplifyTEx t = case toView t of
   TVForAll vs (toView -> TVNeq a b)
     | not (wellformedQuant vs a b) -> Ex.throwE "unsupported quantifier"
@@ -77,27 +77,27 @@ simplifyTEx t = case toView t of
       return $ verifyClosestEncloserProof n' exN' exDat' nonExN' nonExDat'
   _ -> Ex.throwE "cannot solve"
 
-resultToSolved :: Bool -> Conjunction (Maybe Term)
+resultToSolved :: Bool -> Conjunction (Maybe STerm)
 resultToSolved b = if b then Conjunction Nothing else Bot
 
-simplifyT :: Term -> Conjunction (Maybe Term)
+simplifyT :: STerm -> Conjunction (Maybe STerm)
 simplifyT t =
   either  (const $ Conjunction $ Just t)
           resultToSolved
           (Ex.runExcept $ simplifyTEx t)
 
-simplifyTCached :: Monad m => Term -> SimplifyCache m (Conjunction (Maybe Term))
+simplifyTCached :: Monad m => STerm -> SimplifyCache m (Conjunction (Maybe STerm))
 simplifyTCached t = do
   mB <- St.gets (M.lookup t)
   maybe setCache (return . resultToSolved) mB
   where
-    setCache :: Monad m => SimplifyCache m (Conjunction (Maybe Term))
+    setCache :: Monad m => SimplifyCache m (Conjunction (Maybe STerm))
     setCache = do
       either  (const $ return $ Conjunction $ Just t)
               (\b -> St.modify (M.insert t b) >> return (resultToSolved b))
               (Ex.runExcept $ simplifyTEx t)
 
-data ConstraintStore = CStore N.Neqs [Term]
+data ConstraintStore = CStore (N.Neqs String) [STerm]
   deriving (Eq, Ord)
 
 instance Show ConstraintStore where
@@ -115,23 +115,23 @@ awaySt (CStore neqs ts) = do
   ts' <- traverse U.awayT ts
   return $ CStore neqs' ts'
 
-partitionConstraints :: [Term] -> (ConstraintStore, [Term])
+partitionConstraints :: [STerm] -> (ConstraintStore, [STerm])
 partitionConstraints = foldr addConstraint (empty, [])
   where
-    addConstraint :: Term -> (ConstraintStore, [Term]) -> (ConstraintStore, [Term])
+    addConstraint :: STerm -> (ConstraintStore, [STerm]) -> (ConstraintStore, [STerm])
     addConstraint t (st, b) = maybe (st, t:b) (, b) (add st t)
 
 empty :: ConstraintStore
 empty = CStore N.empty []
 
-toBody :: ConstraintStore -> [Term]
+toBody :: ConstraintStore -> [STerm]
 toBody (CStore ns os) = N.asPredicates ns ++ os
 
-wellformedQuant :: [String] -> Term -> Term -> Bool
+wellformedQuant :: Ord a => [a] -> Term a -> Term a -> Bool
 wellformedQuant (S.fromList . map TVar -> vs) left right =
   freeVars right == vs && S.disjoint (freeVars left) vs
 
-simplifyUniversalNeqs :: Term -> Disjunction [Term]
+simplifyUniversalNeqs :: forall a. Ord a => Term a -> Disjunction [Term a]
 simplifyUniversalNeqs t = case t of
   TForAll [] qt
     -> Disjunction [qt]
@@ -142,34 +142,34 @@ simplifyUniversalNeqs t = case t of
       concat <$> mapM (simplifyFurther . quantifyDisj) grouped
   _ -> Disjunction [t]
   where
-    simplifyFurther :: Term -> Disjunction [Term]
+    simplifyFurther :: Term a -> Disjunction [Term a]
     simplifyFurther t'
       | t' == t = Disjunction [t']
       | otherwise = simplifyUniversalNeqs t'
 
-    varsOverlap :: Term -> [Term] -> Bool
+    varsOverlap :: Term a -> [Term a] -> Bool
     varsOverlap _ [] = True
     varsOverlap a bs = not $ all (S.disjoint (vars a) . vars) bs
 
-    groupDisj :: [N.Neqs] -> N.Neqs -> [N.Neqs]
+    groupDisj :: [N.Neqs a] -> N.Neqs a -> [N.Neqs a]
     groupDisj acc [] = acc
     groupDisj acc (n:rec) =
       let (overlap, acc') = partition (varsOverlap (snd n) . map snd) acc
       in  groupDisj ((n : concat overlap) : acc') rec
 
-    quantifyDisj :: N.Neqs -> Term
+    quantifyDisj :: N.Neqs a -> Term a
     quantifyDisj [] = undefined
     quantifyDisj [(tl, tr)] = TForAll (snub $ varNames tr) (tl \= tr)
     quantifyDisj neqs@(a:as) =
       let quant = snub $ concatMap (varNames . snd) neqs
       in TForAll quant (assoc lor $ NE.map (uncurry (\=)) $ a NE.:| as)
 
-addNeq :: ConstraintStore -> Term -> Maybe ConstraintStore
+addNeq :: ConstraintStore -> STerm -> Maybe ConstraintStore
 addNeq (CStore ns os) t = case toView t of
   TVNeq a b -> Just $ CStore (N.addConstraint a b ns) os
   _ -> Nothing
 
-add :: ConstraintStore -> Term -> Maybe ConstraintStore
+add :: ConstraintStore -> STerm -> Maybe ConstraintStore
 add st@(CStore ns os) t = addNeq st t <|> addNonNeq
   where
     addNonNeq :: Maybe ConstraintStore
@@ -177,7 +177,7 @@ add st@(CStore ns os) t = addNeq st t <|> addNonNeq
       then Just $ CStore ns (t:os)
       else Nothing
 
-isConstraint :: Term -> Bool
+isConstraint :: Term a -> Bool
 isConstraint t = case toView t of
   TVNeq {} -> True
   TVForAll {} -> True
@@ -193,12 +193,12 @@ isConstraint t = case toView t of
 null :: ConstraintStore -> Bool
 null (CStore ns o) = Prelude.null ns && Prelude.null o
 
-doubleNeg :: Term -> Term
+doubleNeg :: Term a -> Term a
 doubleNeg t = case toView t of
   TVNot (toView -> TVNot c) -> doubleNeg c
   _ -> t
 
-syntacticNots :: [Term] -> Conjunction [Term]
+syntacticNots :: Eq a => [Term a] -> Conjunction [Term a]
 syntacticNots [] = Conjunction []
 syntacticNots ((doubleNeg -> h):r) = case toView h of
   TVNot c | c `elem` r  -> Bot
@@ -212,9 +212,9 @@ simplify = runIdentity . simplifyWithCache (Identity . simplifyT)
 simplifyCached :: Monad m => ConstraintStore -> SimplifyCache m [ConstraintStore]
 simplifyCached = simplifyWithCache simplifyTCached
 
-type SimplifyCache m a = St.StateT (M.Map Term Bool) m a
+type SimplifyCache m a = St.StateT (M.Map STerm Bool) m a
 
-simplifyWithCache :: forall m. Monad m => (Term -> m (Conjunction (Maybe Term))) -> ConstraintStore -> m [ConstraintStore]
+simplifyWithCache :: forall m. Monad m => (STerm -> m (Conjunction (Maybe STerm))) -> ConstraintStore -> m [ConstraintStore]
 simplifyWithCache simp (CStore ns ts) = disjunction (return [empty]) (fmap concat . mapM logical) rewrite
   where
     logical :: ConstraintStore -> m [ConstraintStore]
@@ -231,7 +231,7 @@ simplifyWithCache simp (CStore ns ts) = disjunction (return [empty]) (fmap conca
       (syntacticNots ts)
       where
         -- Keep ns because above we only simplified ts
-        toStore :: Conjunction [Term] -> Disjunction [ConstraintStore]
+        toStore :: Conjunction [STerm] -> Disjunction [ConstraintStore]
         toStore Bot = Disjunction []
         toStore (Conjunction ts') = Disjunction [foldr (\c st' -> fromMaybe (error "invariant error") (addNeq st' c <|> add st' c)) (CStore ns []) ts']
 

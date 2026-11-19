@@ -32,32 +32,32 @@ import Util.Except
 import Util.Parsing (parseS)
 import Util.Bytes (fromB64, fromHex)
 
-asList :: Term -> Except String [Term]
+asList :: Term a -> Except String [Term a]
 asList = exceptMaybe "term is not a list" . collectList
 
-asName :: Term -> Except String (Name String)
+asName :: STerm -> Except String (Name String)
 asName t = do
   ts <- asList t
   ls <- exceptMaybe ("label not ground: " ++ show t) $ mapM asAtom ts
   -- Add empty label was we do not represent it in Prolog
   return $ Name (NE.reverse $ "" NE.:| ls)
   where
-    asAtom :: Term -> Maybe String
+    asAtom :: Term a -> Maybe String
     asAtom (TAtom a) = Just a
     asAtom _ = Nothing
 
-asTType :: Term -> Except String T.Type
+asTType :: STerm -> Except String T.Type
 asTType (TAtom lbl) = parseTypeM $ map toUpper lbl
 asTType t = throwE ("data not ground: " ++ show t)
 
-asTTypes :: Term -> ExceptM [T.Type]
+asTTypes :: STerm -> ExceptM [T.Type]
 asTTypes = toExceptM . (mapM asTType <=< asList)
 
-asType :: Term -> Except String Type
+asType :: STerm -> Except String Type
 asType (TComplex d) = return d
 asType t = throwE ("data not ground: " ++ show t)
 
-asTypes :: Term -> Except String [Type]
+asTypes :: STerm -> Except String [Type]
 asTypes t = do
   l <- exceptMaybe ("data not ground: " ++ show t) $ collectList t
   mapM asType l
@@ -82,10 +82,10 @@ asNSEC3Data :: Type -> Except String NSEC3Data
 asNSEC3Data (NSEC3 dat) = return dat
 asNSEC3Data t = throwE $ "expected NSEC3 got: " ++ show t
 
-toViewM :: Monad m => Term -> m TermView
+toViewM :: Monad m => Term a -> m (TermView a)
 toViewM = return . toView
 
-asRRSetData :: Term -> ExceptM Type
+asRRSetData :: STerm -> ExceptM Type
 asRRSetData t = case toView t of
   TVAData ip -> do
     TVString ipS <- toViewM ip

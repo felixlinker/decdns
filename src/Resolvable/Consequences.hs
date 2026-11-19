@@ -51,7 +51,7 @@ match (Rule _ (toView -> TVResolves {}) b) (Rule _ h@(toView -> TVResolves {}) _
   (_, u) <- listToMaybe $ mapMaybe unifyBodyPredicate b'
   maybe (return ()) guard $ Store.solve $ Store.simplify $ apply u st
   where
-    unifyBodyPredicate :: Term -> Maybe (Term, Unifier)
+    unifyBodyPredicate :: STerm -> Maybe (STerm, Unifier)
     unifyBodyPredicate p = do
       guard (isResolves p)
       u <- unify p h
@@ -76,7 +76,7 @@ resolutionOrder rs =
       r' <- awayR r
       return $ G.insert (taggedRule r) (S.map taggedRule $ S.filter (match r') rs) ord
 
-data Fact = Fact Term Store.ConstraintStore
+data Fact = Fact STerm Store.ConstraintStore
   deriving (Eq, Ord)
 
 awayF :: Monad m => Fact -> FreshT m Fact
@@ -116,12 +116,12 @@ solveBody fs r = do
   facts <- concat <$> mapM (uncurry $ toFact h) us
   return $ factSet facts
   where
-    toFact :: Term -> Unifier -> Store.ConstraintStore -> CSolver [Fact]
+    toFact :: STerm -> Unifier -> Store.ConstraintStore -> CSolver [Fact]
     toFact h u st = do
       reduced <- Store.simplifyCached (apply u st)
       return $ Fact (apply u h) <$> reduced
 
-    solvePredicate :: [(Unifier, Store.ConstraintStore)] -> Term -> [(Unifier, Store.ConstraintStore)]
+    solvePredicate :: [(Unifier, Store.ConstraintStore)] -> STerm -> [(Unifier, Store.ConstraintStore)]
     solvePredicate choices p = case toView p of
       TVResolves {} -> concatMap
         (\(u, accSt) -> foldr
@@ -182,10 +182,10 @@ allResolvable (nameTerm -> startZone) = foldr aux S.empty . S.toList
     aux f acc = maybe acc (`S.insert` acc) (resolvableFact startZone f)
 
 -- TODO: Restrict neqs to variables that occur in new head term
-resolvableFact :: Term -> Fact -> Maybe Fact
+resolvableFact :: STerm -> Fact -> Maybe Fact
 resolvableFact startZone (Fact t neqs) = (`Fact` neqs) <$> resolvableFromResolves startZone t
 
-resolvableFromResolves :: Term -> Term -> Maybe Term
+resolvableFromResolves :: Eq a => Term a -> Term a -> Maybe (Term a)
 resolvableFromResolves startZone (toView -> TVResolves r@(Resolves { resolvesZone = z, resolvesQType = qt, resolvesVerify = qv }))
   -- Do not report referral data as resolvable
   | z /= startZone = Nothing

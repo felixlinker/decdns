@@ -85,7 +85,7 @@ listTailUnifies =
 
 mismatchedArityFails :: Assertion
 mismatchedArityFails =
-  unify (TFunctor "p" [TAtom "a"]) (TFunctor "p" [TAtom "a", TAtom "b"]) @?= Nothing
+  unify (TFunctor "p" [TAtom "a"] :: STerm) (TFunctor "p" [TAtom "a", TAtom "b"]) @?= Nothing
 
 prop_unify_apply_agrees :: Property
 prop_unify_apply_agrees =
@@ -109,5 +109,5 @@ isNormalUnifier :: Unifier -> Bool
 isNormalUnifier (Unifier m) = all noVarInOtherTerms (M.keys m) && all isVar (M.keys m)
   where
     -- Substituted term does not occur in image of unifier
-    noVarInOtherTerms :: Term -> Bool
+    noVarInOtherTerms :: STerm -> Bool
     noVarInOtherTerms v = not $ any (subterm v) (M.elems m)

@@ -1,3 +1,4 @@
+{-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE ViewPatterns #-}
 module Resolvable.Unification
   ( Unifier(..)
@@ -34,7 +35,7 @@ import Resolvable.Prolog.Core
 import Util.List (zipWithStrict)
 import Util.Fresh
 
-newtype Unifier = Unifier (M.Map Term Term)
+newtype Unifier = Unifier (M.Map STerm STerm)
   deriving Eq
 
 (~>) :: Unifier -> Unifier -> Unifier
@@ -64,22 +65,22 @@ identity = Unifier M.empty
 isIdentity :: Unifier -> Bool
 isIdentity (Unifier m) = M.foldrWithKey (\a b -> (&&) (a == b)) True m
 
-termIdentity :: Term -> Unifier
+termIdentity :: STerm -> Unifier
 termIdentity t =
   let vs = S.toList $ vars t
   in Unifier $ M.fromList $ zip vs vs
 
-singleton :: Term -> Term -> Unifier
+singleton :: STerm -> STerm -> Unifier
 singleton v@(TVar _) t = Unifier (M.singleton v t)
 singleton _ _ = undefined
 
-toList :: Unifier -> [(Term, Term)]
+toList :: Unifier -> [(STerm, STerm)]
 toList (Unifier u) = M.toList u
 
-domain :: Unifier -> S.Set Term
+domain :: Unifier -> S.Set STerm
 domain (Unifier m) = M.keysSet m
 
-restrict :: S.Set Term -> Unifier -> Unifier
+restrict :: S.Set STerm -> Unifier -> Unifier
 restrict dom (Unifier m) = Unifier $ M.filterWithKey (\k _ -> S.member k dom) m
 
 partitionValuation :: Unifier -> (Unifier, Unifier)
@@ -103,7 +104,7 @@ nonTrivial (Unifier m) = not $ all isVar m
 filterRenamings :: Unifier -> Unifier
 filterRenamings (Unifier m) = fst $ foldr foldf (identity, identity) $ M.toList m
   where
-    foldf :: (Term, Term) -> (Unifier, Unifier) -> (Unifier, Unifier)
+    foldf :: (STerm, STerm) -> (Unifier, Unifier) -> (Unifier, Unifier)
     foldf (from, to) (acc@(Unifier m'), aux@(Unifier m''))
       -- Apply the unifier to @to@ as it either does or may contain the dropped
       -- renaming. Need not apply unifier to @from@ because we always store
@@ -113,7 +114,7 @@ filterRenamings (Unifier m) = fst $ foldr foldf (identity, identity) $ M.toList 
       -- auxiliary unifier.
       | otherwise = (acc, Unifier (M.insert to from m''))
 
-instance Apply Term where
+instance Apply STerm where
   apply u (TFunctor op (map (apply u) -> args)) = TFunctor op args
   apply (Unifier m) (TForAll vs t) = TForAll vs (apply uNoBound t)
     where
@@ -135,14 +136,14 @@ unifies t1 t2 = isJust (unify t1 t2)
 class Unify a where
   extendUnifier :: a -> a -> Unifier -> Maybe Unifier
 
-instance Unify Term where
+instance Unify STerm where
   -- Call @apply u@ on @to@ so that the unifier stays normal
   extendUnifier from to u@(Unifier m) = unif (apply u from) (apply u to)
     where
-      unifList :: [Term] -> [Term] -> Maybe Unifier
+      unifList :: [STerm] -> [STerm] -> Maybe Unifier
       unifList l1 l2 = foldr (=<<) (Just u) =<< zipWithStrict extendUnifier l1 l2
 
-      unifVar :: Term -> Term -> Maybe Unifier
+      unifVar :: STerm -> STerm -> Maybe Unifier
       unifVar v@(TVar _) t
         | t == v = Just u
         | subterm v t = Nothing
@@ -151,7 +152,7 @@ instance Unify Term where
           in  maybe (Just base) (\t' -> extendUnifier t' t u) (M.lookup v m)
       unifVar _ _ = undefined
 
-      unif :: Term -> Term -> Maybe Unifier
+      unif :: STerm -> STerm -> Maybe Unifier
       unif v@(TVar _) t = unifVar v t
       unif t v@(TVar _) = unifVar v t
       unif (TFunctor op1 args1) (TFunctor op2 args2)
@@ -191,7 +192,7 @@ runAwayT awayM = do
   (a, m) <- St.runStateT awayM M.empty
   return (a, Unifier $ M.fromList $ map (bimap TVar TVar) $ M.toList m)
 
-awayT :: Monad m => Term -> AwayT m Term
+awayT :: Monad m => STerm -> AwayT m STerm
 awayT (TVar varName) = do
   mapped <- St.gets (M.lookup varName)
   TVar <$> maybe (freshName varName) return mapped
@@ -207,5 +208,5 @@ freshName varName = do
   St.modify (M.insert varName n)
   return n
 
-away :: Monad m => Term -> FreshT m (Term, Unifier)
+away :: Monad m => STerm -> FreshT m (STerm, Unifier)
 away = runAwayT . awayT

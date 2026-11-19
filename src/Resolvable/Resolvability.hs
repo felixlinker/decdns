@@ -1,3 +1,4 @@
+{-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TupleSections #-}
 module Resolvable.Resolvability
   ( RComp(..)
@@ -26,29 +27,29 @@ import DNS.ZoneFile as Z
 import Util.Fresh (Fresh, freshId)
 import Util.Monad
 
-type RootZoneT = Term
-type ZoneNSesT = Term
+type RootZoneT = STerm
+type ZoneNSesT = STerm
 
-nsesTerm :: Foldable f => f (Name String) -> ZoneNSesT
+nsesTerm :: Foldable f => f (Name String) -> Term a
 nsesTerm = list . foldr ((:) . nameTerm) []
 
-injectLast :: Term -> Term -> Term
+injectLast :: forall a. Term a -> Term a -> Term a
 injectLast newLast t = case toView t of
   v@(TVList _ _ ) -> rec v
   _ -> t
   where
-    rec :: TermView -> Term
+    rec :: TermView a -> Term a
     rec TVEmptyList = tList newLast emptyList
     rec (TVList a b) = tList a (rec (toView b))
     -- x cannot be a list
     rec x = tList newLast (fromView x)
 
-captureListTail :: Term -> Term -> Term
+captureListTail :: forall a. Term a -> Term a -> Term a
 captureListTail captureWith t = case toView t of
   v@(TVList _ _) -> rec v
   _ -> t
   where
-    rec :: TermView -> Term
+    rec :: TermView a -> Term a
     rec (TVList a b) = tList a (rec (toView b))
     rec _ = captureWith
 
@@ -60,20 +61,20 @@ data RComp = RComp
 instance Show RComp where
   show r = show (rid r)
 
-synthesisCases :: [ConstrainedName -> Fresh (Term, [Term])]
+synthesisCases :: [ConstrainedName -> Fresh (STerm, [STerm])]
 synthesisCases = [nameWithoutSynthesis', nameWithSynthesis]
   where
-    nameWithoutSynthesis' :: ConstrainedName -> Fresh (Term, [Term])
+    nameWithoutSynthesis' :: ConstrainedName -> Fresh (STerm, [STerm])
     nameWithoutSynthesis' n = return (nameWithoutSynthesis n, [])
 
-resolvableBase :: ZoneNSesT -> Term -> Bool -> ConstrainedRRSet -> Fresh (S.Set (Rule RComp))
+resolvableBase :: ZoneNSesT -> STerm -> Bool -> ConstrainedRRSet -> Fresh (S.Set (Rule RComp))
 resolvableBase nses zoneT isReferral (Named n rds@((RData _ _ ty) NE.:| _)) =
   foreachM synthesisCases $ \synth -> do
     (n', cs) <- synth n
     ra <- rann
     return $ S.singleton $ Rule ra (resolves nses (typeTerm ty) zoneTerm zoneTerm n' (rrsetTerm rds) bot noVal (ad 0)) cs
     where
-      zoneTerm :: Term
+      zoneTerm :: STerm
       zoneTerm = if isReferral then referralZone else zoneT
 
       rann :: Fresh RComp
@@ -81,10 +82,10 @@ resolvableBase nses zoneT isReferral (Named n rds@((RData _ _ ty) NE.:| _)) =
         ruleId <- freshId
         return $ RComp ruleId (Just $ toType ty)
 
-dnssecTypeNeqs :: Term -> [Term]
+dnssecTypeNeqs :: Term a -> [Term a]
 dnssecTypeNeqs t = map ($ t) [(\= dsType), (\= dnskeyType), (\= rrsigType), (\= nsecType), (\= nsec3Type)]
 
-resolvableStep :: RootZoneT -> ZoneNSesT -> ZoneNSesT -> Term -> ConstrainedRRSet -> Fresh (S.Set (Rule RComp))
+resolvableStep :: RootZoneT -> ZoneNSesT -> ZoneNSesT -> STerm -> ConstrainedRRSet -> Fresh (S.Set (Rule RComp))
 resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
   where
     rannot :: T.Type -> Fresh RComp
@@ -92,10 +93,10 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
       ruleId <- freshId
       return $ RComp ruleId (Just ty)
 
-    ownerNoSynth :: Term
+    ownerNoSynth :: STerm
     ownerNoSynth = nameWithoutSynthesis n
 
-    glueCases :: Name String -> [Fresh (Term, Term)]
+    glueCases :: Name String -> [Fresh (STerm, STerm)]
     glueCases delegated =
       return (nses, referralZone) : [ (roots,) <$> wildcard | not (isSubDomain delegated (toStringName n)) ]
 
@@ -229,7 +230,7 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
       T.DS -> return S.empty
       T.DNSKEY -> return S.empty
 
-compileRRSet :: RootZoneT -> ZoneNSesT -> ZoneNSesT -> Term -> Bool -> ConstrainedRRSet -> Fresh (S.Set (Rule RComp))
+compileRRSet :: RootZoneT -> ZoneNSesT -> ZoneNSesT -> STerm -> Bool -> ConstrainedRRSet -> Fresh (S.Set (Rule RComp))
 compileRRSet rootZ roots nses zone isReferral rs =
   (<>) <$> resolvableBase nses zone isReferral rs <*> resolvableStep rootZ roots nses zone rs
 
@@ -244,7 +245,7 @@ fromZone rootZ roots z = do
     zoneNSesT :: ZoneNSesT
     zoneNSesT = nsesTerm $ fromMaybe (error "invariant error") (apexNameServers z)
 
-    zoneT :: Term
+    zoneT :: STerm
     zoneT = nameWithoutSynthesis $ zoneName z
 
     comp :: Bool -> ConstrainedRRSet -> Fresh (S.Set (Rule RComp))

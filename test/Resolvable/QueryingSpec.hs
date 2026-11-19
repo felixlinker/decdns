@@ -29,7 +29,7 @@ liveQuery domain = do
             (collectList records)
     _ -> assertFailure ("no live answer; queries: " ++ show (reverse queries))
   where
-    isAddress :: Term -> Bool
+    isAddress :: STerm -> Bool
     isAddress (TComplex (A _)) = True
     isAddress _ = False
 

@@ -44,5 +44,5 @@ tests =
                                  , CStore [(TVar "Y", TVar "B")] [isName (TVar "X")] ]
     ]
 
-checkIsName :: Term -> Maybe Bool
+checkIsName :: STerm -> Maybe Bool
 checkIsName n = solve . simplify =<< add empty (isName n)

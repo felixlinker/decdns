@@ -236,10 +236,10 @@ queryServer cfg ip qt qn = do
   W.withResolver seed $ \res -> W.lookupRawCtl res (BS.pack (show qn))
     (W.toTYPE (fromIntegral (T.typeToInt qt))) (W.rdFlag W.FlagClear <> W.doFlag W.FlagSet)
 
-queryT :: Term -> Term -> Term -> Term -> Term -> Term
+queryT :: Term a -> Term a -> Term a -> Term a -> Term a -> Term a
 queryT q n d v a = TFunctor "query" [q, n, d, v, a]
 
-queryG :: Limits (Maybe T.Type) -> T.Type -> Name String -> (Term, OnlineGoal, Unifier)
+queryG :: Limits (Maybe T.Type) -> T.Type -> Name String -> (STerm, OnlineGoal, Unifier)
 queryG limits qt qn =
   let q = queryT (ttypeTerm qt) (nameTerm $ canonicalName qn) (TVar "Data") top (TVar "Validated")
       (g0, u0) = goal limits q
@@ -292,10 +292,10 @@ runOnline qt qn g u = do
         first (sortFailures qs qt qn (S.toList failures)) dnsLookup
       if discovered then runOnline qt qn g u else return Nothing
 
-resolve :: [RRSet String] -> [RRSet String] -> T.Type -> Name String -> IO (Maybe Term, [Query], [Z.Zone String])
+resolve :: [RRSet String] -> [RRSet String] -> T.Type -> Name String -> IO (Maybe STerm, [Query], [Z.Zone String])
 resolve = resolveWith defaultQueryConfig
 
-resolveWith :: QueryConfig -> [RRSet String] -> [RRSet String] -> T.Type -> Name String -> IO (Maybe Term, [Query], [Z.Zone String])
+resolveWith :: QueryConfig -> [RRSet String] -> [RRSet String] -> T.Type -> Name String -> IO (Maybe STerm, [Query], [Z.Zone String])
 resolveWith cfg anchors hints qt qn
   | queryPort cfg < 1 || queryPort cfg > 65535 = fail "DNS port must be between 1 and 65535"
   | queryTimeout cfg <= 0 || queryRetries cfg <= 0 = fail "DNS timeout and retries must be positive"

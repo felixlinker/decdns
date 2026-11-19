@@ -3,7 +3,7 @@ module Resolvable.Constraint.NeqsSpec (tests) where
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (Assertion, testCase, (@?=))
 
-import Resolvable.Prolog.Core (Term(..), list, listWithTail)
+import Resolvable.Prolog.Core (STerm, Term(..), list, listWithTail)
 import Resolvable.Constraint.Neqs
 
 tests :: TestTree
@@ -20,33 +20,33 @@ tests =
 
 simplifyRejectsEqualGroundTerms :: Assertion
 simplifyRejectsEqualGroundTerms =
-  simplify [(TAtom "a", TAtom "a")] @?= []
+  simplify [a != a] @?= []
 
 simplifyKeepsVariableConstraints :: Assertion
 simplifyKeepsVariableConstraints =
         simplify  [(TVar "X", TVar "Y"), (TAtom "a", TVar "Z")]
     @?= [[(TVar "X", TVar "Y"), (TAtom "a", TVar "Z")]]
 
-(!=) :: Term -> Term -> (Term, Term)
+(!=) :: STerm -> STerm -> (STerm, STerm)
 (!=) = (,)
 
-f :: Term -> Term -> Term
+f :: STerm -> STerm -> STerm
 f i j = TFunctor "f" [i, j]
 
-g :: Term -> Term -> Term
+g :: STerm -> STerm -> STerm
 g i j = TFunctor "g" [i, j]
 
-h :: Term -> Term -> Term -> Term
+h :: STerm -> STerm -> STerm -> STerm
 h i j k = TFunctor "h" [i, j, k]
 
-x, y, z, a, b :: Term
+x, y, z, a, b :: STerm
 x = TVar "X"
 y = TVar "Y"
 z = TVar "Z"
 a = TAtom "a"
 b = TAtom "b"
 
-functorSimplifications :: [(String, (Term, Term), [[(Term, Term)]])]
+functorSimplifications :: [(String, (STerm, STerm), [[(STerm, STerm)]])]
 functorSimplifications =
   [ ("a", f x b != f a b, [[x != a]])
   , ("b", f a b != f a b, [])
@@ -60,6 +60,6 @@ functorSimplifications =
   , ("j", list [x, y, z] != list [z, x, y], [[x != z], [y != x], [z != y]])
   ]
 
-simplifyFunctorCase :: String -> (Term, Term) -> [[(Term, Term)]] -> TestTree
+simplifyFunctorCase :: String -> (STerm, STerm) -> [[(STerm, STerm)]] -> TestTree
 simplifyFunctorCase name neq expected =
   testCase name (simplify [neq] @?= expected)

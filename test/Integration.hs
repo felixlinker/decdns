@@ -108,8 +108,8 @@ data ExampleConfig = ExampleConfig
   { configName :: FilePath
   , configRootZone :: Name String
   , configFiles :: [FilePath]
-  , expectedQueries :: [Term]
-  , unexpectedQueries :: [Term]
+  , expectedQueries :: [STerm]
+  , unexpectedQueries :: [STerm]
   }
 
 exampleConfigs :: [ExampleConfig]
@@ -154,22 +154,22 @@ wc = Nothing
 gr :: a -> Maybe a
 gr = Just
 
-validate :: Maybe Term
+validate :: Maybe STerm
 validate = Just (val $ TVar "ValKey")
 
-resolvableValidate :: Maybe Term
+resolvableValidate :: Maybe STerm
 resolvableValidate = Just top
 
-noValidate :: Maybe Term
+noValidate :: Maybe STerm
 noValidate = Just noVal
 
-resolvableNoValidate :: Maybe Term
+resolvableNoValidate :: Maybe STerm
 resolvableNoValidate = Just bot
 
-ad0 :: Maybe Term
+ad0 :: Maybe STerm
 ad0 = Just $ ad 0
 
-ad1 :: Maybe Term
+ad1 :: Maybe STerm
 ad1 = Just $ ad 1
 
 cnameBase :: ExampleConfig
@@ -679,19 +679,19 @@ exampleConfigTest config = withResource (resolvableQueries config) (const $ retu
     , term <- terms
     ]
 
-assertMatch :: Bool -> Term -> S.Set Fact -> Assertion
+assertMatch :: Bool -> STerm -> S.Set Fact -> Assertion
 assertMatch expected term facts =
   assertBool (show term ++ if expected then " had no matching fact" else " unexpectedly matched a fact")
     (any (coversTerm term) facts == expected)
 
-coversTerm :: Term -> Fact -> Bool
+coversTerm :: STerm -> Fact -> Bool
 coversTerm t f = maybe False fst $ (`runFreshT` 0) $ do
   (expected, _) <- away t
   Fact actual constraints <- awayF f
   u <- lift $ U.unify actual expected
   return $ fromMaybe False $ Store.solve (Store.simplify (U.apply u constraints))
 
-query :: Maybe (Name String) -> Maybe RT.Type -> Maybe (Name String) -> Maybe Term -> Maybe Term -> Term
+query :: Maybe (Name String) -> Maybe RT.Type -> Maybe (Name String) -> Maybe STerm -> Maybe STerm -> STerm
 query mZone mRtype mQname mVerification mAuth = runFresh $ do
   servers <- wildcard
   (zone, rtype, qname, ver, auth) <- queryTerms mZone mRtype mQname mVerification mAuth
@@ -700,12 +700,13 @@ query mZone mRtype mQname mVerification mAuth = runFresh $ do
   alias <- wildcard
   return $ resolves servers rtype zone orgZone qname dat alias ver auth
 
-regression :: Maybe RT.Type -> Maybe (Name String) -> Maybe Term -> Term
+regression :: Maybe RT.Type -> Maybe (Name String) -> Maybe STerm -> STerm
 regression mRtype mQname mVerification = runFresh $ do
   (_, rtype, qname, ver, _) <- queryTerms Nothing mRtype mQname mVerification Nothing
   return $ resolvable rtype qname ver
 
-queryTerms :: Maybe (Name String) -> Maybe RT.Type -> Maybe (Name String) -> Maybe Term -> Maybe Term -> Fresh (Term, Term, Term, Term, Term)
+queryTerms :: Maybe (Name String) -> Maybe RT.Type -> Maybe (Name String) -> Maybe STerm -> Maybe STerm
+           -> Fresh (STerm, STerm, STerm, STerm, STerm)
 queryTerms mZone mRtype mQname mVerification mAuth = do
   zone <- maybe wildcard (return . nameTerm) mZone
   rtype <- maybe wildcard (return . ttypeTerm) mRtype
@@ -733,7 +734,7 @@ loadConfig config = do
   where
     directory = "examples" </> configName config
 
-regressionTest :: ExampleConfig -> ExampleConfig -> [Term] -> [Term] -> Assertion
+regressionTest :: ExampleConfig -> ExampleConfig -> [STerm] -> [STerm] -> Assertion
 regressionTest oldConfig newConfig expected unexpected = do
   (oldRoots, oldZones) <- loadConfig oldConfig
   (newRoots, newZones) <- loadConfig newConfig

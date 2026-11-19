@@ -34,7 +34,7 @@ constraintClosedTests =
       constraintClosed (factWithBody (TFunctor "p" [TAtom "a"]) [TForAll ["X"] (isName (TVar "X"))]) @?= True
   ]
 
-factWithBody :: Term -> [Term] -> Fact
+factWithBody :: STerm -> [STerm] -> Fact
 factWithBody headTerm constraints = Fact headTerm (store constraints)
 
 minusTests :: [TestTree]
@@ -106,24 +106,24 @@ minusTests =
 q :: [String] -> Fact
 q = (`qC` [])
 
-labelList :: [String] -> Term
+labelList :: [String] -> STerm
 labelList = list . map fromString
 
-qC :: [String] -> [Term] -> Fact
+qC :: [String] -> [STerm] -> Fact
 qC (labelList -> ls) neqs =
   Fact (TFunctor "p" [ls]) (store neqs)
 
-qTail :: [String] -> String -> [Term] -> Fact
+qTail :: [String] -> String -> [STerm] -> Fact
 qTail (map fromString -> ts) (fromString -> tailVar) neqs =
   Fact (TFunctor "p" [listWithTail ts tailVar]) (store neqs)
 
-store :: [Term] -> Store.ConstraintStore
+store :: [STerm] -> Store.ConstraintStore
 store = fromMaybe (error "invalid test constraints") . foldM Store.add Store.empty
 
-(!=) :: String -> String -> Term
+(!=) :: String -> String -> STerm
 a != b = fromString a \= fromString b
 
-fromString :: String -> Term
+fromString :: String -> STerm
 fromString "" = undefined
 fromString s@(h:_)
   | isUpper h = TVar s

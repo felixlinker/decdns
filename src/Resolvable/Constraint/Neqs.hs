@@ -9,25 +9,25 @@ module Resolvable.Constraint.Neqs
 import Resolvable.Prolog.Core
 import Resolvable.Constraint.Solving
 
-type Neqs = [(Term, Term)]
+type Neqs a = [(Term a, Term a)]
 
-empty :: Neqs
+empty :: Neqs a
 empty = []
 
-asPredicates :: Neqs -> [Term]
+asPredicates :: Neqs a -> [Term a]
 asPredicates = map (uncurry (\=))
 
-addConstraint :: Term -> Term -> Neqs -> Neqs
+addConstraint :: Term a -> Term a -> Neqs a -> Neqs a
 addConstraint k v = ((k, v):)
 
 -- Returns a DNF
-simplify :: Neqs -> [Neqs]
+simplify :: Eq a => Neqs a -> [Neqs a]
 simplify = foldr (aux . uncurry simplifyNeq) [[]]
   where
-    aux :: [Conjunction (Maybe (Term, Term))] -> [Neqs] -> [Neqs]
+    aux :: [Conjunction (Maybe (Term a, Term a))] -> [Neqs a] -> [Neqs a]
     aux disj acc = disjunction acc (concatMap (maybe acc (\d -> map (d:) acc))) (simplifyDisj disj)
 
-simplifyArgs :: [Term] -> [Term] -> [Conjunction (Maybe (Term, Term))]
+simplifyArgs :: Eq a => [Term a] -> [Term a] -> [Conjunction (Maybe (Term a, Term a))]
 -- Arguments are equal, i.e., contradictory
 simplifyArgs [] [] = []
 -- Arguments are unequal, i.e., constraint is redundant
@@ -35,7 +35,7 @@ simplifyArgs [] (_:_) = [Conjunction Nothing]
 simplifyArgs (_:_) [] = [Conjunction Nothing]
 simplifyArgs (a:ta) (b:tb) = simplifyNeq a b ++ simplifyArgs ta tb
 
-simplifyNeq :: Term -> Term -> [Conjunction (Maybe (Term, Term))]
+simplifyNeq :: Eq a => Term a -> Term a -> [Conjunction (Maybe (Term a, Term a))]
 simplifyNeq a@(TVar _) b
   | a /= b = [Conjunction (Just (a, b))]
   | otherwise = []

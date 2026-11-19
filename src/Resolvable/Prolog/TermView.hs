@@ -13,65 +13,65 @@ import qualified DNS.RecordType as T
 import Resolvable.Prolog.Symbols
 import Resolvable.Prolog.Core
 
-data Resolves = Resolves
-  { resolvesNS :: Term
-  , resolvesQType :: Term
-  , resolvesZone :: Term
-  , resolvesOrgZone :: Term
-  , resolvesQName :: Term
-  , resolvesData :: Term
-  , resolvesAlias :: Term
-  , resolvesVerify :: Term
-  , resolvesAD :: Term
+data Resolves a = Resolves
+  { resolvesNS :: Term a
+  , resolvesQType :: Term a
+  , resolvesZone :: Term a
+  , resolvesOrgZone :: Term a
+  , resolvesQName :: Term a
+  , resolvesData :: Term a
+  , resolvesAlias :: Term a
+  , resolvesVerify :: Term a
+  , resolvesAD :: Term a
   }
   deriving (Eq, Ord)
 
-instance Show Resolves where
+instance Show (Resolves String) where
   show (Resolves ns qtype zone orgZone qname dat alias ver adb) = show $ resolves ns qtype zone orgZone qname dat alias ver adb
 
-data TermView = TVList Term Term
-              | TVMember Term Term
-              | TVForAll [String] Term
-              | TVNeq Term Term
-              | TVOr Term Term
-              | TVNot Term
-              | TVMin Term Term Term
-              | TVResolves Resolves
-              | TVResolvable Term Term Term
-              | TVIsName Term
-              | TVRRSIGValid Term Term Term Term
-              | TVDigestValid Term Term Term
-              | TVNSECUnsigned Term Term
-              | TVClosestEncloser Term Term Term Term Term
-              | TVNSEC3Unsigned Term Term Term
-              | TVKeyTag Term Term
-              | TVVal Term
-              | TVNoVal
-              | TVAd Bool
-              | TVFunctor String [ Term ]
-              | TVEmptyList
-              | TVVar String
-              | TVAtom String
-              | TVString String
-              | TVInt Int
-              | TVComplex Type
-              | TVAData Term
-              | TVAAAAData Term
-              | TVCNAMEData Term
-              | TVDNAMEData Term
-              | TVNSData Term
-              | TVTXTData Term
-              | TVMXData Term Term
-              | TVSOAData Term Term Term Term Term Term Term
-              | TVDNSKEYData Term Term Term
-              | TVRRSIGData Term Term Term Term Term Term Term Term Term
-              | TVNSECData Term Term
-              | TVNSEC3Data Term Term Term Term Term Term
-              | TVNSEC3ParamData Term Term Term Term
-              | TVDSData Term Term Term Term
-              | TVZONEMDData Term Term Term Term
+data TermView a = TVList (Term a) (Term a)
+                | TVMember (Term a) (Term a)
+                | TVForAll [a] (Term a)
+                | TVNeq (Term a) (Term a)
+                | TVOr (Term a) (Term a)
+                | TVNot (Term a)
+                | TVMin (Term a) (Term a) (Term a)
+                | TVResolves (Resolves a)
+                | TVResolvable (Term a) (Term a) (Term a)
+                | TVIsName (Term a)
+                | TVRRSIGValid (Term a) (Term a) (Term a) (Term a)
+                | TVDigestValid (Term a) (Term a) (Term a)
+                | TVNSECUnsigned (Term a) (Term a)
+                | TVClosestEncloser (Term a) (Term a) (Term a) (Term a) (Term a)
+                | TVNSEC3Unsigned (Term a) (Term a) (Term a)
+                | TVKeyTag (Term a) (Term a)
+                | TVVal (Term a)
+                | TVNoVal
+                | TVAd Bool
+                | TVFunctor String [Term a]
+                | TVEmptyList
+                | TVVar a
+                | TVAtom String
+                | TVString String
+                | TVInt Int
+                | TVComplex Type
+                | TVAData (Term a)
+                | TVAAAAData (Term a)
+                | TVCNAMEData (Term a)
+                | TVDNAMEData (Term a)
+                | TVNSData (Term a)
+                | TVTXTData (Term a)
+                | TVMXData (Term a) (Term a)
+                | TVSOAData (Term a) (Term a) (Term a) (Term a) (Term a) (Term a) (Term a)
+                | TVDNSKEYData (Term a) (Term a) (Term a)
+                | TVRRSIGData (Term a) (Term a) (Term a) (Term a) (Term a) (Term a) (Term a) (Term a) (Term a)
+                | TVNSECData (Term a) (Term a)
+                | TVNSEC3Data (Term a) (Term a) (Term a) (Term a) (Term a) (Term a)
+                | TVNSEC3ParamData (Term a) (Term a) (Term a) (Term a)
+                | TVDSData (Term a) (Term a) (Term a) (Term a)
+                | TVZONEMDData (Term a) (Term a) (Term a) (Term a)
 
-toView :: Term -> TermView
+toView :: Term a -> TermView a
 toView (TFunctor n args)
   | n == listSym = case args of
     [ a, b ] -> TVList a b
@@ -182,7 +182,7 @@ toView (TString s) = TVString s
 toView (TInt i) = TVInt i
 toView (TComplex dat) = TVComplex dat
 
-fromView :: TermView -> Term
+fromView :: TermView a -> Term a
 fromView (TVList a b) = TFunctor listSym [ a, b ]
 fromView (TVMember a b) = member a b
 fromView (TVForAll vs t) = TForAll vs t
@@ -225,10 +225,10 @@ fromView (TVNSEC3ParamData alg flags iter salt) = TFunctor (ttypeSym T.NSEC3PARA
 fromView (TVDSData tag alg digT dig) = TFunctor (ttypeSym T.DS) [tag, alg, digT, dig]
 fromView (TVZONEMDData serial scheme hashAlgorithm digest) = TFunctor (ttypeSym T.ZONEMD) [serial, scheme, hashAlgorithm, digest]
 
-isResolves :: Term -> Bool
+isResolves :: Term a -> Bool
 isResolves (toView -> TVResolves {}) = True
 isResolves _ = False
 
-isNeq :: Term -> Bool
+isNeq :: Term a -> Bool
 isNeq (toView -> TVNeq {}) = True
 isNeq _ = False

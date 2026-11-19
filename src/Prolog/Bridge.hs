@@ -32,7 +32,7 @@ foreign import ccall unsafe "list_head" plhead :: WordPtr -> IO WordPtr
 foreign import ccall unsafe "list_tail" pltail :: WordPtr -> IO WordPtr
 foreign export ccall "dns_check" dnsCheck :: WordPtr -> Ptr CString -> IO Int32
 
-copyTerm :: Int -> WordPtr -> IO Term
+copyTerm :: Int -> WordPtr -> IO (Term a)
 copyTerm depth term = do
   when (depth > 1024 || term == 0) (fail "term too deep or invalid term reference")
   kind <- termKind term
@@ -61,7 +61,7 @@ copyText ptr
       freeText ptr
       either (fail . show) (pure . Text.unpack) (UTF8.decodeUtf8' bytes)
 
-verify :: Term -> ExceptM Bool
+verify :: STerm -> ExceptM Bool
 verify (toView -> p) = do
   case p of
     TVRRSIGValid nam dat sig key -> do

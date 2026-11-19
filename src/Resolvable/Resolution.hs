@@ -92,7 +92,7 @@ failed = liftFailures . St.modify . putFailure
 data Goal v a = Goal v a Store.ConstraintStore
   deriving (Eq, Ord)
 
-type SLDGoal a = Goal a [Term]
+type SLDGoal a = Goal a [STerm]
 
 type BoundedGoal k = SLDGoal (Limits k)
 
@@ -111,7 +111,7 @@ instance Show (SLDGoal k) where
 instance Functor (Goal k) where
   fmap f (Goal limits as st) = Goal limits (f as) st
 
-goal :: Limits k -> Term -> (BoundedGoal k, Unifier)
+goal :: Limits k -> STerm -> (BoundedGoal k, Unifier)
 goal limits g0 = (Goal limits [g0] Store.empty, termIdentity g0)
 
 awayG :: Monad m => BoundedGoal k -> FreshT m (BoundedGoal k, Unifier)

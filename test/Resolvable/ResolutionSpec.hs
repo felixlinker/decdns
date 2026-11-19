@@ -21,17 +21,17 @@ import Resolvable.Unification (Unifier, apply)
 
 type StubLimits = M.Map () Int
 
-type SolverF m a = [Rule ()] -> Goal StubLimits [Term] -> Unifier -> RSolver () m a
+type SolverF m a = [Rule ()] -> Goal StubLimits [STerm] -> Unifier -> RSolver () m a
 
-stubSLD :: Monad m => SolverF m a -> Maybe Int -> [Rule ()] -> Term -> m a
+stubSLD :: Monad m => SolverF m a -> Maybe Int -> [Rule ()] -> STerm -> m a
 stubSLD sldF limits kb g =
   let limitMap = M.fromList $ maybeToList $ ((), ) <$> limits
   in fst <$> runSLD (uncurry (sldF kb) (goal limitMap g))
 
-stubSLDAll :: Maybe Int -> [Rule ()] -> Term -> [Unifier]
+stubSLDAll :: Maybe Int -> [Rule ()] -> STerm -> [Unifier]
 stubSLDAll limits kb = runIdentity . stubSLD sldAll limits kb
 
-stubSLDSome :: Monad m => Maybe Int -> [Rule ()] -> Term -> m (Maybe Unifier)
+stubSLDSome :: Monad m => Maybe Int -> [Rule ()] -> STerm -> m (Maybe Unifier)
 stubSLDSome = stubSLD sldSome
 
 stubGoal :: Limits String -> BoundedGoal String
@@ -40,10 +40,10 @@ stubGoal ls = Goal ls [] Store.empty
 mkFailures :: [BoundedGoal String] -> FailureMap String
 mkFailures = foldr putFailure M.empty
 
-p :: Term -> Term
+p :: STerm -> STerm
 p = TFunctor "p" . (:[])
 
-q :: Term -> Term
+q :: STerm -> STerm
 q = TFunctor "q" . (:[])
 
 rules :: [Rule ()]
@@ -51,7 +51,7 @@ rules = Rule () (p x) [q x] : map (fact () . q) ints
   where
     x = TVar "x"
 
-    ints :: [Term]
+    ints :: [STerm]
     ints = map TInt [0..2]
 
 loopingRules :: [Rule ()]
