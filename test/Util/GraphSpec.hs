@@ -5,6 +5,7 @@ import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit ((@?=), testCase)
 import Test.Tasty.QuickCheck (testProperty)
 
+import qualified Util.CondensationGraph as CG
 import qualified Util.Graph as G
 
 tests :: TestTree
@@ -55,6 +56,12 @@ tests =
           @?= Just (S.fromList [('a', S.empty), ('c', S.singleton 'a')])
     , testCase "triangle SCC" (G.tarjan triangle @?= [G.elems triangle])
     , testCase "twoTriangle SCC" (G.tarjan twoTriangle @?= [S.fromList "abc", S.fromList "def"])
+    , testCase "condensation merges parallel edges and preserves isolated components" $ do
+        let graph = relations [('a', "abc"), ('b', "ad"), ('c', "d"), ('d', "c"), ('e', ""), ('f', "f")]
+            ab = S.fromList "ab"
+            cd = S.fromList "cd"
+        G.toList (CG.fromGraph graph) @?=
+          [(ab, S.singleton cd), (cd, S.empty), (S.singleton 'e', S.empty), (S.singleton 'f', S.empty)]
     , testCase "acyclic order SCCs" (G.tarjan acyclicOrder @?= map S.singleton (S.toList $ G.elems acyclicOrder))
     , testCase "acyclic order topo sorted" $ do
           let topo = map fst <$> G.toTopoList acyclicOrder

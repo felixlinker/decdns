@@ -1,8 +1,10 @@
+{-# LANGUAGE TupleSections #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 module Util.CondensationGraph
   ( CondensationGraph
   , fromGraph ) where
 
+import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 
 import qualified Util.Graph as G
@@ -10,10 +12,10 @@ import qualified Util.Graph as G
 type CondensationGraph a = G.Graph (S.Set a)
 
 fromGraph :: forall a. Ord a => G.Graph a -> CondensationGraph a
-fromGraph g = foldr (\scc -> G.insert scc (S.delete scc $ S.fromList $ edges scc)) G.empty sccs
+fromGraph g = G.irreflexive $ G.map (componentOf M.!) g
   where
-    sccs :: [S.Set a]
-    sccs = G.tarjan g
+    toMap :: Ord b => S.Set b -> M.Map b (S.Set b)
+    toMap s = M.fromList $ map (, s) (S.toList s)
 
-    edges :: S.Set a -> [S.Set a]
-    edges node = filter (any (\(f, t) -> t `S.member` G.next g f) . S.cartesianProduct node) sccs
+    componentOf :: M.Map a (S.Set a)
+    componentOf = foldr ((<>) . toMap) M.empty (G.tarjan g)
