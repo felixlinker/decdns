@@ -4,6 +4,7 @@ module DNS.Record
   ( Cat(..)
   , DNSKeyFlag(..)
   , DNSKEYData(..)
+  , dnskeys
   , DSData(..)
   , RRSIGData(..)
   , NSECData(..)
@@ -54,6 +55,13 @@ instance Serialize DNSKEYData where
       <> word8 (3 :: Int)
       <> word8 (algorithmToInt algorithm)
       <> publicKey
+
+dnskeys :: Foldable f => f RData -> [DNSKEYData]
+dnskeys = foldr (maybe id (:) . dnskey) []
+  where
+    dnskey :: RData -> Maybe DNSKEYData
+    dnskey (rtype -> DNSKEY k) = Just k
+    dnskey _ = Nothing
 
 data DSData = DSData
   { _keyTag :: Int

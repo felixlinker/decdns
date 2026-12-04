@@ -33,7 +33,7 @@ tests =
     , testCase "rejects a signer below the owner for ordinary RRSIG records" rejectsSignerBelowOwner
     , testCase "requires an SOA RRSIG signer to equal its owner" requiresSOASignerAtOwner
     , testCase "requires a DNSKEY RRSIG signer to equal its owner" requiresDNSKEYSignerAtOwner
-    , testCase "rejects a zone key below the apex" rejectNonApexDNSKEY
+    , testCase "rejects keys below the apex iff DNSSEC key" rejectNonApexDNSKEY
     , testGroup "reports issues in zone files" (map reportsWellformednessIssues malformedZoneFiles)
     ]
 
@@ -201,6 +201,8 @@ rejectNonApexDNSKEY :: Assertion
 rejectNonApexDNSKEY = do
   zone <- zoneFromList [apex org, named owner $ dnskey [ZoneKey]]
   any isFatal (zoneWellformed zone) @?= True
+  nonDNSSEC <- zoneFromList [apex org, named owner $ dnskey []]
+  any isFatal (zoneWellformed nonDNSSEC) @?= False
   where
     org = mkName ["example", "com", ""]
     owner = "key" <| org

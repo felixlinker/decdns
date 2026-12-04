@@ -21,6 +21,7 @@ import Resolvable.Prolog.Reverse (asRRSigData)
 import DNS.Name
 import DNS.Record
 import qualified DNS.RecordType as T
+import DNS.SEC.Verification (isDNSSECKey)
 import DNS.RRSet (nsNames, rrsetType, getAliased)
 import DNS.Zone (collectReferrals, apexNameServers)
 import DNS.ZoneFile as Z
@@ -100,25 +101,29 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
     glueCases delegated =
       return (nses, referralZone) : [ (roots,) <$> wildcard | not (isSubDomain delegated (toStringName n)) ]
 
+    dnssecKeys :: [DNSKEYData]
+    dnssecKeys = filter isDNSSECKey $ dnskeys rs
+
     go :: T.Type -> Fresh (S.Set (Rule RComp))
     go r = case r of
       T.NS  | ownerNoSynth == zone -> return S.empty
             | otherwise ->
         let delegated = nsNames rs
             delegatedT = nsesTerm delegated
-        in mconcat <$> sequence
-          [ foreachM [aType, aaaaType] $ \glueType -> foreachM delegated $ \s -> foreachM (glueCases s) $ \glueCase ->
-              do
-                (nTail, t, zOrg, d, v, a, alias) <- freshVars7 ("N", "T", "Z_Org", "D", "V", "A", "Alias")
+        in foreachM [aType, aaaaType] $ \glueType -> foreachM delegated $ \s -> foreachM (glueCases s) $ \glueCase -> do
+          (glueServers, glueZone) <- glueCase
+          (glueZOrg, glueData) <- (,) <$> wildcard <*> wildcard
+          let glue = resolves glueServers glueType glueZone glueZOrg (nameTerm s) glueData bot noVal (ad 0)
+          mconcat <$> sequence
+            [ do
+                (nTail, t, zOrg, d, alias) <- freshVars5 ("N", "T", "Z_Org", "D", "Alias")
                 let n' = captureListTail nTail ownerNoSynth
                 rann <- rannot r
-                (glueServers, glueZone) <- glueCase
-                (glueZOrg, glueData) <- (,) <$> wildcard <*> wildcard
-                return (S.singleton $ Rule rann (resolves nses t zone zOrg n' d alias v a)
+                return (S.singleton $ Rule rann (resolves nses t zone zOrg n' d alias noVal (ad 0))
                   [ isName n'
-                  , resolves glueServers glueType glueZone glueZOrg (nameTerm s) glueData bot noVal (ad 0)
+                  , glue
                   , zone \= zOrg
-                  , resolves delegatedT t ownerNoSynth zOrg n' d alias v a ])
+                  , resolves delegatedT t ownerNoSynth zOrg n' d alias noVal (ad 0) ])
             , do  -- Validated via DS
                 (nTail, t, zOrg, d, dDS, kValDS, kValChildRef, kValChild) <- freshVars8 ("N", "T", "Z_Org", "D", "D_DS", "K_DS", "K_ChildRef", "K_Child")
                 let n' = captureListTail nTail ownerNoSynth
@@ -127,8 +132,9 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
                   (dnssecTypeNeqs t ++
                   [ isName n'
                   , resolves nses dsType zone zone ownerNoSynth dDS bot (val kValDS) (ad 1)
+                  , glue
                   , zone \= zOrg
-                  , resolves nses t zone zOrg n' d bot (val kValChild) (ad 1)
+                  , resolves delegatedT t ownerNoSynth zOrg n' d bot (val kValChild) (ad 1)
                   , member kValChildRef dDS
                   , digestValid ownerNoSynth kValChild kValChildRef
                   ])
@@ -141,8 +147,9 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
                   [ isName n'
                   , resolves nses nsecType zone zone ownerNoSynth (list [dNSEC]) bot (val kValNSEC) (ad 1)
                   , nsecUnsigned ownerNoSynth dNSEC
+                  , glue
                   , zone \= zOrg
-                  , resolves nses t zone zOrg n' d bot noVal (ad 0) ])
+                  , resolves delegatedT t ownerNoSynth zOrg n' d bot noVal (ad 0) ])
             , do  -- NSEC3 for owner for unsigned subzone
                 (nTail, t, zOrg, d, nsecV, dNSEC, kValNSEC) <- freshVars7 ("N", "T", "Z_Org", "D", "N_NSEC", "D_NSEC", "K_NSEC")
                 let nNSEC = injectLast nsecV zone
@@ -153,8 +160,9 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
                   [ isName n''
                   , resolves nses nsec3Type zone zone nNSEC (list [dNSEC]) bot (val kValNSEC) (ad 1)
                   , nsec3Unsigned ownerNoSynth nNSEC dNSEC
+                  , glue
                   , zone \= zOrg
-                  , resolves nses t zone zOrg n'' d bot noVal (ad 0) ])
+                  , resolves delegatedT t ownerNoSynth zOrg n'' d bot noVal (ad 0) ])
             , do  -- NSEC3 closest encloser proof for unsigned subzone
               (nTail, t,  zOrg, d, nsecV, nsecV', dNSEC, dNSEC', kValNSEC) <- freshVars9 ("N", "T", "Z_Org", "D", "N_NSEC", "N_NSEC", "D_NSEC", "D_NSEC", "K_NSEC")
               let n'' = captureListTail nTail ownerNoSynth
@@ -167,8 +175,9 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
                 , resolves nses nsec3Type zone zone nNSEC (list [dNSEC]) bot (val kValNSEC) (ad 1)
                 , resolves nses nsec3Type zone zone nNSEC' (list [dNSEC']) bot (val kValNSEC) (ad 1)
                 , closestEncloser ownerNoSynth nNSEC dNSEC nNSEC' dNSEC'
+                , glue
                 , zone \= zOrg
-                , resolves nses t zone zOrg n'' d bot noVal (ad 0) ])
+                , resolves delegatedT t ownerNoSynth zOrg n'' d bot noVal (ad 0) ])
             ]
       T.CNAME ->
         let cname = maybe (error "invariant error") nameTerm (getAliased rrset)
@@ -228,7 +237,19 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
       T.NSEC3 -> return S.empty
       T.NSEC3PARAM -> return S.empty
       T.DS -> return S.empty
-      T.DNSKEY -> return S.empty
+      T.DNSKEY
+        | null dnssecKeys -> return S.empty
+        | ownerNoSynth /= zone -> error "invariant error"
+        | otherwise -> foreachM dnssecKeys $ \rd -> do
+            (t, qname, d, signer) <- freshVars4 ("T", "N", "D", "K_Sig")
+            rann <- rannot r
+            let signedKey = TComplex (DNSKEY rd)
+            let validatedBy key = resolves nses t zone zone qname d bot (val key) (ad 1)
+            return $ S.singleton $ Rule rann (validatedBy signer)
+              [ t \= dnskeyType
+              , resolves nses dnskeyType zone zone ownerNoSynth (rrsetTerm rs) bot (val signer) (ad 1)
+              , signedKey \= signer
+              , validatedBy signedKey ]
 
 compileRRSet :: RootZoneT -> ZoneNSesT -> ZoneNSesT -> STerm -> Bool -> ConstrainedRRSet -> Fresh (S.Set (Rule RComp))
 compileRRSet rootZ roots nses zone isReferral rs =
@@ -237,10 +258,9 @@ compileRRSet rootZ roots nses zone isReferral rs =
 fromZone :: RootZoneT -> ZoneNSesT -> Zone ConstrainedLabel -> Fresh (S.Set (Rule RComp))
 fromZone rootZ roots z = do
     let (z', referrals) = collectReferrals z
-    zkRule <- zonekeyRule
     authoritative <- mapM (comp False) (allRRSets z')
-    nonAuthoritative <-  mapM (comp True) referrals
-    return $ zkRule `S.insert` mconcat (authoritative ++ nonAuthoritative)
+    nonAuthoritative <- mapM (comp True) referrals
+    return $ mconcat (authoritative ++ nonAuthoritative)
   where
     zoneNSesT :: ZoneNSesT
     zoneNSesT = nsesTerm $ fromMaybe (error "invariant error") (apexNameServers z)
@@ -250,17 +270,6 @@ fromZone rootZ roots z = do
 
     comp :: Bool -> ConstrainedRRSet -> Fresh (S.Set (Rule RComp))
     comp = compileRRSet rootZ roots zoneNSesT zoneT
-
-    zonekeyRule :: Fresh (Rule RComp)
-    zonekeyRule = do
-      (t, nSigned, d, kAuth, dKey) <- freshVars5 ("T", "N", "D", "K", "D_Key")
-      kSig <- wildcard
-      ruleId <- freshId
-      return $ Rule (RComp ruleId Nothing)
-        (resolves zoneNSesT t zoneT zoneT nSigned d bot (val kAuth) (ad 1))
-        [ resolves zoneNSesT t zoneT zoneT nSigned d bot (val kSig) (ad 1)
-        , resolves zoneNSesT dnskeyType zoneT zoneT zoneT dKey bot (val kAuth) (ad 1)
-        , member kSig dKey ]
 
 compileConfig :: Name String -> [Zone ConstrainedLabel] -> ExceptT String Fresh (S.Set (Rule RComp))
 compileConfig rootZoneName zones = do
