@@ -128,13 +128,16 @@ solveBody fs r = do
 
     solvePredicate :: [(Unifier, Store.ConstraintStore)] -> STerm -> [(Unifier, Store.ConstraintStore)]
     solvePredicate choices p = case toView p of
-      TVResolves {} -> concatMap
-        (\(u, accSt) -> foldr
-          (\(Fact h st) acc ->
-            maybe acc (\u' -> (u', apply u' (accSt <> st)) : acc) (extendUnifier p h u))
-          []
-          fs)
-        choices
+      TVResolves {} ->
+        -- Prefilter for performance
+        let candidates = filter (\(Fact h _) -> compatible p h) (S.toList fs)
+        in concatMap
+          (\(u, accSt) -> foldr
+            (\(Fact h st) acc ->
+              maybe acc (\u' -> (u', apply u' (accSt <> st)) : acc) (extendUnifier p h u))
+            []
+            candidates)
+          choices
       TVMin {} -> solvePredicate choices (member p (list minFacts))
       TVMember x l -> concatMap
         (\(u, accSt) -> fromRight [] $ runExcept $ do
