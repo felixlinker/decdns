@@ -198,14 +198,18 @@ runAwayT awayM = do
   return (a, Unifier $ M.fromList $ map (bimap TVar TVar) $ M.toList m)
 
 awayT :: Monad m => STerm -> AwayT m STerm
-awayT (TVar varName) = do
-  mapped <- St.gets (M.lookup varName)
-  TVar <$> maybe (freshName varName) return mapped
-awayT (TFunctor fn ts) = TFunctor fn <$> traverse awayT ts
-awayT (TForAll quantified term) = do
-  quantified' <- traverse freshName quantified
-  TForAll quantified' <$> awayT term
-awayT term = return term
+awayT t
+  | ground t = return t
+  | otherwise = go t
+  where
+    go (TVar varName) = do
+      mapped <- St.gets (M.lookup varName)
+      TVar <$> maybe (freshName varName) return mapped
+    go (TFunctor fn ts) = TFunctor fn <$> traverse go ts
+    go (TForAll quantified term) = do
+      quantified' <- traverse freshName quantified
+      TForAll quantified' <$> go term
+    go term = return term
 
 freshName :: Monad m => String -> AwayT m String
 freshName varName = do
