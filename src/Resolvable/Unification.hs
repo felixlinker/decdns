@@ -33,7 +33,6 @@ import Data.List (intercalate)
 import Data.Maybe (fromMaybe, isJust, isNothing)
 
 import Resolvable.Prolog.Core
-import Util.List (zipWithStrict)
 import Util.Fresh
 
 newtype Unifier = Unifier (M.Map STerm STerm)
@@ -116,17 +115,28 @@ filterRenamings (Unifier m) = fst $ foldr foldf (identity, identity) $ M.toList 
       | otherwise = (acc, Unifier (M.insert to from m''))
 
 instance Apply STerm where
-  apply u (TFunctor op (map (apply u) -> args)) = TFunctor op args
-  apply (Unifier m) (TForAll vs t) = TForAll vs (apply uNoBound t)
-    where
-      uNoBound :: Unifier
-      uNoBound = Unifier $ M.filterWithKey (\v _ -> v `notElem` map TVar vs) m
-  apply _ TEmptyList = TEmptyList
-  apply (Unifier m) v@(TVar _) = fromMaybe v (M.lookup v m)
-  apply _ t@(TAtom _) = t
-  apply _ t@(TString _) = t
-  apply _ t@(TInt _) = t
-  apply _ t@(TComplex _) = t
+  apply u t = fromMaybe t (applyChanged u t)
+
+-- | Applies a unifier and returns 'Nothing' if the term is unchanged. Thereby,
+-- unchanged subterms are shared and not copied.
+applyChanged :: Unifier -> STerm -> Maybe STerm
+applyChanged (Unifier m) _ | M.null m = Nothing
+applyChanged (Unifier m) v@(TVar _) = M.lookup v m
+applyChanged u (TFunctor op args) = TFunctor op <$> applyArgs args
+  where
+    applyArgs :: [STerm] -> Maybe [STerm]
+    applyArgs [] = Nothing
+    applyArgs (a:as) =
+      let a' = applyChanged u a
+          as' = applyArgs as
+      in if isNothing a' && isNothing as'
+        then Nothing
+        else Just (fromMaybe a a' : fromMaybe as as')
+applyChanged (Unifier m) (TForAll vs t) = TForAll vs <$> applyChanged uNoBound t
+  where
+    uNoBound :: Unifier
+    uNoBound = Unifier $ M.filterWithKey (\v _ -> v `notElem` map TVar vs) m
+applyChanged _ _ = Nothing
 
 unify :: Unify a => a -> a -> Maybe Unifier
 unify t1 t2 = extendUnifier t1 t2 identity
@@ -136,16 +146,17 @@ unifies t1 t2 = isJust (unify t1 t2)
 
 -- | Checks whether two terms may unify.
 compatible :: STerm -> STerm -> Bool
-compatible (TVar _) _ = True
-compatible _ (TVar _) = True
-compatible (TForAll _ _) _ = True
-compatible _ (TForAll _ _) = True
-compatible (TFunctor f as) (TFunctor g bs) = f == g && args as bs
+compatible t t' = shallow t t' && case (t, t') of
+  (TFunctor _ as, TFunctor _ bs) -> and (zipWith shallow as bs) && and (zipWith compatible as bs)
+  _ -> True
   where
-    args (x:xs) (y:ys) = compatible x y && args xs ys
-    args [] [] = True
-    args _ _ = False
-compatible t t' = t == t'
+    shallow :: STerm -> STerm -> Bool
+    shallow (TVar _) _ = True
+    shallow _ (TVar _) = True
+    shallow (TForAll _ _) _ = True
+    shallow _ (TForAll _ _) = True
+    shallow (TFunctor f as) (TFunctor g bs) = f == g && length as == length bs
+    shallow a b = a == b
 
 class Unify a where
   extendUnifier :: a -> a -> Unifier -> Maybe Unifier
@@ -157,7 +168,9 @@ instance Unify STerm where
   extendUnifier from to u@(Unifier m) = unif from to
     where
       unifList :: [STerm] -> [STerm] -> Maybe Unifier
-      unifList l1 l2 = foldr (=<<) (Just u) =<< zipWithStrict extendUnifier l1 l2
+      unifList (a:as) (b:bs) = extendUnifier a b =<< unifList as bs
+      unifList [] [] = Just u
+      unifList _ _ = Nothing
 
       -- @v@ is not in the domain of @u@: the guards in 'unif' dereference
       -- bound variables before calling this function.
@@ -212,10 +225,9 @@ runAwayT awayM = do
   return (a, Unifier $ M.fromList $ map (bimap TVar TVar) $ M.toList m)
 
 awayT :: Monad m => STerm -> AwayT m STerm
-awayT t
-  | ground t = return t
-  | otherwise = go t
+awayT = go
   where
+    go t | ground t = return t
     go (TVar varName) = do
       mapped <- St.gets (M.lookup varName)
       TVar <$> maybe (freshName varName) return mapped
