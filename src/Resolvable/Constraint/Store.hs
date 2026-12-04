@@ -86,10 +86,22 @@ simplifyT t =
           resultToSolved
           (Ex.runExcept $ simplifyTEx t)
 
+-- | Cache only expensive constraints, i.e., cryptographic computations. For all
+-- others, a cache lookup, which compares whole terms, is more expensive than
+-- simplifying again.
+expensive :: STerm -> Bool
+expensive t = ground t && case toView t of
+  TVDigestValid {} -> True
+  TVRRSIGValid {} -> True
+  TVNSECUnsigned {} -> True
+  TVNSEC3Unsigned {} -> True
+  TVClosestEncloser {} -> True
+  _ -> False
+
 simplifyTCached :: Monad m => STerm -> SimplifyCache m (Conjunction (Maybe STerm))
-simplifyTCached t = do
-  mB <- St.gets (M.lookup t)
-  maybe setCache (return . resultToSolved) mB
+simplifyTCached t
+  | not (expensive t) = return (simplifyT t)
+  | otherwise = maybe setCache (return . resultToSolved) =<< St.gets (M.lookup t)
   where
     setCache :: Monad m => SimplifyCache m (Conjunction (Maybe STerm))
     setCache = do
