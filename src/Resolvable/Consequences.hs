@@ -45,18 +45,23 @@ awayR (Rule a h b) = fmap fst $ runAwayT $ do
     (h':b') -> return $ Rule a h' b'
     _ -> undefined
 
+-- | @match r@ is meant to be partially applied: the body of @r@ is partitioned
+-- only once and then matched against many candidate rules.
 match :: Rule a -> Rule a -> Bool
-match (Rule _ (toView -> TVResolves {}) b) (Rule _ h@(toView -> TVResolves {}) _) = isJust $ do
-  let (st, b') = Store.partitionConstraints b
-  (_, u) <- listToMaybe $ mapMaybe unifyBodyPredicate b'
-  maybe (return ()) guard $ Store.solve $ Store.simplify $ apply u st
+match (Rule _ hr b)
+  | not (isResolves hr) = const False
+  | otherwise = aux
   where
-    unifyBodyPredicate :: STerm -> Maybe (STerm, Unifier)
-    unifyBodyPredicate p = do
-      guard (isResolves p)
-      u <- unify p h
-      return (p, u)
-match _ _ = False
+    st :: Store.ConstraintStore
+    b' :: [STerm]
+    (st, b') = filter isResolves <$> Store.partitionConstraints b
+
+    aux :: Rule a -> Bool
+    aux (Rule _ h _)
+      | not (isResolves h) = False
+      | otherwise = isJust $ do
+        u <- listToMaybe $ mapMaybe (`unify` h) b'
+        maybe (return ()) guard $ Store.solve $ Store.simplify $ apply u st
 
 type TaggedRule = C.Tagged Int (Rule RComp)
 
@@ -73,8 +78,8 @@ resolutionOrder rs =
   where
     go :: ResolutionOrder -> Rule RComp -> FreshT m ResolutionOrder
     go ord r = do
-      r' <- awayR r
-      return $ G.insert (taggedRule r) (S.map taggedRule $ S.filter (match r') rs) ord
+      matchR <- match <$> awayR r
+      return $ G.insert (taggedRule r) (S.map taggedRule $ S.filter matchR rs) ord
 
 data Fact = Fact STerm Store.ConstraintStore
   deriving (Eq, Ord)
