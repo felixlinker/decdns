@@ -1,5 +1,4 @@
 {-# LANGUAGE ScopedTypeVariables #-}
-{-# LANGUAGE TupleSections #-}
 module Util.Fixpoint
   ( ChangedT
   , Changed
@@ -9,11 +8,9 @@ module Util.Fixpoint
   , unchanged
   , fixpointM
   , fixpointSetM
-  , fixpointSet
-  , fixpointP ) where
+  , fixpointSet ) where
 
 import Control.Monad (foldM)
-import Control.Monad.Trans.Class (lift)
 import qualified Control.Monad.Trans.State as St
 import qualified Data.Set as S
 import Data.Functor.Identity (Identity(runIdentity))
@@ -35,39 +32,19 @@ changed a = St.put True >> return a
 unchanged :: Monad m => a -> ChangedT m a
 unchanged = return
 
-fixpointM :: forall a m. Monad m => (a -> ChangedT m a) -> a -> m a
-fixpointM f v = St.evalStateT (aux v) False
+fixpointM :: (Foldable t, Monad m) => (t a -> m (t a)) -> (a -> t a -> Changed (t a)) -> t a -> m (t a)
+fixpointM step add = go
   where
-    aux :: a -> ChangedT m a
-    aux acc = do
-      St.put False
-      acc' <- f acc
-      hasChanged <- St.get
-      if hasChanged
-        then aux acc'
-        else return acc'
+    go acc = do
+      output <- step acc
+      let (acc', hasChanged) = runIdentity $ runChanged $ foldM (flip add) acc output
+      if hasChanged then go acc' else return acc'
 
-fixpointSetM :: forall t m a. (Foldable t, Monad m, Ord a) => (S.Set a -> m (t a)) -> S.Set a -> m (S.Set a)
-fixpointSetM newF = fmap fst . fixpointM fixpointF . (S.empty,)
+fixpointSetM :: forall m a. (Monad m, Ord a) => (S.Set a -> m (S.Set a)) -> S.Set a -> m (S.Set a)
+fixpointSetM newF = fixpointM newF checkInsert
   where
-    fixpointF :: (S.Set a, S.Set a) -> ChangedT m (S.Set a, S.Set a)
-    fixpointF (acc, base) = do
-      new <- lift (newF base)
-      acc' <- foldM (flip checkInsert) acc new
-      base' <- foldM (flip checkInsert) base new
-      return (acc', base')
-
-    checkInsert :: a -> S.Set a -> ChangedT m (S.Set a)
+    checkInsert :: a -> S.Set a -> Changed (S.Set a)
     checkInsert = S.alterF (\found -> St.modify (not found ||) >> return True)
 
-fixpointSet :: (Foldable t, Ord a) => (S.Set a -> t a) -> S.Set a -> S.Set a
+fixpointSet :: Ord a => (S.Set a -> S.Set a) -> S.Set a -> S.Set a
 fixpointSet f = runIdentity . fixpointSetM (return . f)
-
-fixpointP :: forall a m. Monad m => (a -> a -> Bool) -> ([a] -> m [a]) -> [a] -> m [a]
-fixpointP p supplier = fixpointM (\base -> foldM aux base =<< lift (supplier base))
-  where
-    aux :: [a] -> a -> ChangedT m [a]
-    aux base a =
-      if any (p a) base
-        then unchanged base
-        else changed (a:base)
