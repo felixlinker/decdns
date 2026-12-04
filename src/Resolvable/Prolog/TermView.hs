@@ -225,10 +225,6 @@ fromView (TVNSEC3ParamData alg flags iter salt) = TFunctor (ttypeSym T.NSEC3PARA
 fromView (TVDSData tag alg digT dig) = TFunctor (ttypeSym T.DS) [tag, alg, digT, dig]
 fromView (TVZONEMDData serial scheme hashAlgorithm digest) = TFunctor (ttypeSym T.ZONEMD) [serial, scheme, hashAlgorithm, digest]
 
-isResolves :: Term a -> Bool
-isResolves (toView -> TVResolves {}) = True
-isResolves _ = False
-
 isNeq :: Term a -> Bool
 isNeq (toView -> TVNeq {}) = True
 isNeq _ = False

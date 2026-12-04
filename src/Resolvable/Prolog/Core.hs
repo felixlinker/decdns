@@ -72,6 +72,7 @@ module Resolvable.Prolog.Core
   , rrsetTerm
   , dataTerm
   , resolves
+  , isResolves
   , resolvable
   , referralZone
   , top
@@ -102,7 +103,6 @@ import NameConstraint
 import Resolvable.Prolog.Symbols
 import Util.Fresh (Fresh, fresh)
 import Util.Bytes (toB64, toHex)
-import Util.Bool
 
 import qualified Data.ByteString as BS
 import Data.List (intercalate, groupBy, sortOn, isPrefixOf)
@@ -341,7 +341,10 @@ isWildcard (TVar n) = wildcardSym `isPrefixOf` n
 isWildcard _ = False
 
 ground :: Term a -> Bool
-ground = bool . walk (And . not . isVar)
+ground (TVar _) = False
+ground (TFunctor _ ts) = all ground ts
+ground (TForAll _ body) = ground body
+ground _ = True
 
 varNames :: Term a -> [a]
 varNames = walk grabVar
@@ -382,8 +385,14 @@ renameFunctor from to = replace go
       | otherwise = t
     go t = t
 
-subterm :: Eq a => Term a -> Term a -> Bool
-subterm t1 = bool . walk (\t -> Or (t == t1))
+subterm :: forall a. Eq a => Term a -> Term a -> Bool
+subterm t1 = go
+  where
+    go :: Term a -> Bool
+    go t | t == t1 = True
+    go (TFunctor _ ts) = any go ts
+    go (TForAll _ body) = go body
+    go _ = False
 
 (^) :: Term a -> Term a -> Term a
 (^) = tBin caretSym
@@ -546,6 +555,10 @@ dataTerm t = TFunctor (ttypeSym $ toType t) $ case t of
 
 resolves :: Term a -> Term a -> Term a -> Term a -> Term a -> Term a -> Term a -> Term a -> Term a -> Term a
 resolves servers qtype zone orgZone qname d alias ver adb = TFunctor resolvesSym [ servers, qtype, zone, orgZone, qname, d, alias, ver, adb ]
+
+isResolves :: Term a -> Bool
+isResolves (TFunctor n _) = n == resolvesSym
+isResolves _ = False
 
 resolvable :: Term a -> Term a -> Term a -> Term a
 resolvable qtype qname ver = TFunctor resolvableSym [ qtype, qname, ver ]
