@@ -10,7 +10,6 @@ module Util.Fixpoint
   , fixpointSetM
   , fixpointSet ) where
 
-import Control.Monad (foldM)
 import qualified Control.Monad.Trans.State as St
 import qualified Data.Set as S
 import Data.Functor.Identity (Identity(runIdentity))
@@ -32,19 +31,21 @@ changed a = St.put True >> return a
 unchanged :: Monad m => a -> ChangedT m a
 unchanged = return
 
-fixpointM :: (Foldable t, Monad m) => (b -> m (t a)) -> (a -> b -> Changed b) -> b -> m b
-fixpointM step add = go
+fixpointM :: Monad m => (b -> m o) -> (o -> b -> Changed b) -> b -> m b
+fixpointM step merge = go
   where
     go acc = do
       output <- step acc
-      let (acc', hasChanged) = runIdentity $ runChanged $ foldM (flip add) acc output
+      let (acc', hasChanged) = runIdentity $ runChanged $ merge output acc
       if hasChanged then go acc' else return acc'
 
 fixpointSetM :: forall m a. (Monad m, Ord a) => (S.Set a -> m (S.Set a)) -> S.Set a -> m (S.Set a)
-fixpointSetM newF = fixpointM newF checkInsert
+fixpointSetM newF = fixpointM newF checkUnion
   where
-    checkInsert :: a -> S.Set a -> Changed (S.Set a)
-    checkInsert = S.alterF (\found -> St.modify (not found ||) >> return True)
+    checkUnion :: S.Set a -> S.Set a -> Changed (S.Set a)
+    checkUnion new acc =
+      let acc' = S.union acc new
+      in  if S.size acc' /= S.size acc then changed acc' else unchanged acc
 
 fixpointSet :: Ord a => (S.Set a -> S.Set a) -> S.Set a -> S.Set a
 fixpointSet f = runIdentity . fixpointSetM (return . f)
