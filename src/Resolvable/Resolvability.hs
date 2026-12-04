@@ -83,8 +83,11 @@ resolvableBase nses zoneT isReferral (Named n rds@((RData _ _ ty) NE.:| _)) =
         ruleId <- freshId
         return $ RComp ruleId (Just $ toType ty)
 
+dnssecTypeNeqsDNSKEY :: Term a -> [Term a]
+dnssecTypeNeqsDNSKEY t = map ($ t) [(\= dsType), (\= rrsigType), (\= nsecType), (\= nsec3Type)]
+
 dnssecTypeNeqs :: Term a -> [Term a]
-dnssecTypeNeqs t = map ($ t) [(\= dsType), (\= dnskeyType), (\= rrsigType), (\= nsecType), (\= nsec3Type)]
+dnssecTypeNeqs t = t \= dnskeyType : dnssecTypeNeqsDNSKEY t
 
 resolvableStep :: RootZoneT -> ZoneNSesT -> ZoneNSesT -> STerm -> ConstrainedRRSet -> Fresh (S.Set (Rule RComp))
 resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
@@ -129,7 +132,7 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
                 let n' = captureListTail nTail ownerNoSynth
                 rann <- rannot r
                 return $ S.singleton $ Rule rann (resolves nses t zone zOrg n' d bot (val kValDS) (ad 1))
-                  (dnssecTypeNeqs t ++
+                  (dnssecTypeNeqsDNSKEY t ++
                   [ isName n'
                   , resolves nses dsType zone zone ownerNoSynth dDS bot (val kValDS) (ad 1)
                   , glue
