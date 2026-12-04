@@ -32,7 +32,7 @@ changed a = St.put True >> return a
 unchanged :: Monad m => a -> ChangedT m a
 unchanged = return
 
-fixpointM :: (Foldable t, Monad m) => (t a -> m (t a)) -> (a -> t a -> Changed (t a)) -> t a -> m (t a)
+fixpointM :: (Foldable t, Monad m) => (b -> m (t a)) -> (a -> b -> Changed b) -> b -> m b
 fixpointM step add = go
   where
     go acc = do
