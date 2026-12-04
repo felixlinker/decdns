@@ -17,6 +17,7 @@ module Resolvable.Unification
   , filterRenamings
   , unify
   , unifies
+  , compatible
   , AwayT
   , runAwayT
   , awayT
@@ -132,6 +133,19 @@ unify t1 t2 = extendUnifier t1 t2 identity
 
 unifies :: Unify a => a -> a -> Bool
 unifies t1 t2 = isJust (unify t1 t2)
+
+-- | Checks whether two terms may unify.
+compatible :: STerm -> STerm -> Bool
+compatible (TVar _) _ = True
+compatible _ (TVar _) = True
+compatible (TForAll _ _) _ = True
+compatible _ (TForAll _ _) = True
+compatible (TFunctor f as) (TFunctor g bs) = f == g && args as bs
+  where
+    args (x:xs) (y:ys) = compatible x y && args xs ys
+    args [] [] = True
+    args _ _ = False
+compatible t t' = t == t'
 
 class Unify a where
   extendUnifier :: a -> a -> Unifier -> Maybe Unifier
