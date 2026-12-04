@@ -137,24 +137,29 @@ class Unify a where
   extendUnifier :: a -> a -> Unifier -> Maybe Unifier
 
 instance Unify STerm where
-  -- Call @apply u@ on @to@ so that the unifier stays normal
-  extendUnifier from to u@(Unifier m) = unif (apply u from) (apply u to)
+  -- The unifier is kept normal: no variable of its domain occurs in its range.
+  -- Hence, bound variables are dereferenced once when encountered and @u@ is
+  -- only applied to terms that are bound to a variable.
+  extendUnifier from to u@(Unifier m) = unif from to
     where
       unifList :: [STerm] -> [STerm] -> Maybe Unifier
       unifList l1 l2 = foldr (=<<) (Just u) =<< zipWithStrict extendUnifier l1 l2
 
+      -- @v@ is not in the domain of @u@: the guards in 'unif' dereference
+      -- bound variables before calling this function.
       unifVar :: STerm -> STerm -> Maybe Unifier
-      unifVar v@(TVar _) t
+      unifVar v (apply u -> t)
         | t == v = Just u
         | subterm v t = Nothing
-        | otherwise   =
-          let base = Unifier $ M.insert v t $ M.map (apply (singleton v t)) m
-          in  maybe (Just base) (\t' -> extendUnifier t' t u) (M.lookup v m)
-      unifVar _ _ = undefined
+        | otherwise = Just $ Unifier $ M.insert v t $ M.map (apply (singleton v t)) m
 
       unif :: STerm -> STerm -> Maybe Unifier
-      unif v@(TVar _) t = unifVar v t
-      unif t v@(TVar _) = unifVar v t
+      unif v@(TVar _) t
+        | Just v' <- M.lookup v m = extendUnifier v' t u
+        | otherwise = unifVar v t
+      unif t v@(TVar _)
+        | Just v' <- M.lookup v m = extendUnifier t v' u
+        | otherwise = unifVar v t
       unif (TFunctor op1 args1) (TFunctor op2 args2)
         | op1 == op2 = unifList args1 args2
         | otherwise  = Nothing
