@@ -673,11 +673,18 @@ shortShort = mkName $ replicate n "x" ++ ["short", ""]
 exampleConfigTest :: ExampleConfig -> TestTree
 exampleConfigTest config = withResource (resolvableQueries config) (const $ return ()) $ \consequences ->
   testGroup (configName config)
-    [ testCase ((if expected then "has solution: " else "has no solution: ") ++ show term)
+    [ testCase ((if expected then "has solution: " else "has no solution: ") ++ show (replace shortenLabel term))
         (consequences >>= assertMatch expected term)
     | (expected, terms) <- [(True, expectedQueries config), (False, unexpectedQueries config)]
     , term <- terms
     ]
+  where
+    shortenLabel (TAtom label) =
+      let len = length label
+      in TAtom $ if len > 20
+          then take 3 label ++ "..." ++ drop (len - 3) label
+          else label
+    shortenLabel term = term
 
 assertMatch :: Bool -> STerm -> S.Set Fact -> Assertion
 assertMatch expected term facts =
