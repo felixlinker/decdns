@@ -12,7 +12,6 @@ module Resolvable.Consequences
   , immediateConsequences
   , allResolvable ) where
 
-import Data.Foldable (foldl')
 import Data.Functor.Identity (Identity)
 import qualified Data.Set as S
 import qualified Data.Map as M
@@ -42,17 +41,16 @@ type CSolver a = Solver Identity a
 -- | The annotations of all heads that unify with some @resolves@ atom of a
 -- rule's body such that the rule's constraints remain satisfiable.
 match :: UT.Tree Int -> Rule a -> S.Set Int
--- TODO: Maybe use foldr?
 match heads (Rule _ h b)
   -- TODO: I believe first branch can be deleted; UT.match already checks functor
   | not (isResolves h) = S.empty
-  | otherwise = foldl' add S.empty (concatMap (\p -> UT.match p heads identity) b')
+  | otherwise = foldr add S.empty (concatMap (\p -> UT.match p heads identity) b')
   where
     st :: Store.ConstraintStore
     b' :: [STerm]
     (st, b') = filter isResolves <$> Store.partitionConstraints b
 
-    add acc (u, i)
+    add (u, i) acc
       | S.member i acc = acc
       | Store.solve (Store.simplify (apply u st)) == Just False = acc
       | otherwise = S.insert i acc
@@ -70,8 +68,7 @@ resolutionOrder :: S.Set (Rule RComp) -> ResolutionOrder
 resolutionOrder rs =
   let (facts, rs') = S.partition (not. any isResolves . rbody) rs
       gInit = foldr ((`G.insert` S.empty) . taggedRule) G.empty facts
-  -- TODO: Could also your foldr here
-  in  foldl' go gInit rs'
+  in  foldr go gInit rs'
   where
     heads :: UT.Tree Int
     heads = UT.fromList
@@ -82,8 +79,8 @@ resolutionOrder rs =
     byId :: M.Map Int TaggedRule
     byId = foldr (\r -> M.insert (rid $ rannotation r) (taggedRule r)) M.empty rs
 
-    go :: ResolutionOrder -> Rule RComp -> ResolutionOrder
-    go ord r = G.insert (taggedRule r) (S.map (byId M.!) (match heads r)) ord
+    go :: Rule RComp -> ResolutionOrder -> ResolutionOrder
+    go r = G.insert (taggedRule r) (S.map (byId M.!) (match heads r))
 
 data Fact = Fact STerm Store.ConstraintStore
   deriving (Eq, Ord)
