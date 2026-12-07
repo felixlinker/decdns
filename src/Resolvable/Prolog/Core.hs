@@ -6,6 +6,7 @@ module Resolvable.Prolog.Core
   ( Term(..)
   , STerm
   , mapVarsF
+  , mapFrees
   , freshVar
   , wildcard
   , wildcards3
@@ -103,6 +104,7 @@ import NameConstraint
 import Resolvable.Prolog.Symbols
 import Util.Fresh (Fresh, fresh)
 import Util.Bytes (toB64, toHex)
+import Util.List (mapChanged)
 
 import qualified Data.ByteString as BS
 import Data.List (intercalate, groupBy, sortOn, isPrefixOf)
@@ -142,6 +144,15 @@ mapVarsF _ (TAtom x) = pure (TAtom x)
 mapVarsF _ (TString x) = pure (TString x)
 mapVarsF _ (TInt x) = pure (TInt x)
 mapVarsF _ (TComplex x) = pure (TComplex x)
+
+-- | Substitutes free variables with terms. If auxiliary function returns
+-- 'Nothing', term remains unchanged. This allows for sharing unchanged subterms
+-- and avoids copying.
+mapFrees :: Eq a => (a -> Maybe (Term a)) -> Term a -> Maybe (Term a)
+mapFrees f (TFunctor n args) = TFunctor n <$> mapChanged (mapFrees f) args
+mapFrees f (TForAll vs t) = TForAll vs <$> mapFrees (\v -> if v `elem` vs then Nothing else f v) t
+mapFrees f (TVar n) = f n
+mapFrees _ _ = Nothing
 
 freshVar :: String -> Fresh STerm
 freshVar = fmap TVar . fresh

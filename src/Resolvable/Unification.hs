@@ -129,28 +129,14 @@ filterRenamings (Unifier m) = fst $ foldr foldf (identity, identity) $ M.toList 
       | otherwise = (acc, Unifier (M.insert to from m''))
 
 instance Apply STerm where
-  apply u t = fromMaybe t (applyChanged u t)
+  apply u t = fromMaybe t (applyLazy u t)
 
 -- | Applies a unifier and returns 'Nothing' if the term is unchanged. Thereby,
 -- unchanged subterms are shared and not copied.
-applyChanged :: Unifier -> STerm -> Maybe STerm
-applyChanged (Unifier m) _ | M.null m = Nothing
-applyChanged (Unifier m) v@(TVar _) = M.lookup v m
-applyChanged u (TFunctor op args) = TFunctor op <$> applyArgs args
-  where
-    applyArgs :: [STerm] -> Maybe [STerm]
-    applyArgs [] = Nothing
-    applyArgs (a:as) =
-      let a' = applyChanged u a
-          as' = applyArgs as
-      in if isNothing a' && isNothing as'
-        then Nothing
-        else Just (fromMaybe a a' : fromMaybe as as')
-applyChanged (Unifier m) (TForAll vs t) = TForAll vs <$> applyChanged uNoBound t
-  where
-    uNoBound :: Unifier
-    uNoBound = Unifier $ M.filterWithKey (\v _ -> v `notElem` map TVar vs) m
-applyChanged _ _ = Nothing
+applyLazy :: Unifier -> STerm -> Maybe STerm
+applyLazy (Unifier m)
+  | M.null m = const Nothing
+  | otherwise = mapFrees (\v -> M.lookup (TVar v) m)
 
 unify :: Unify a => a -> a -> Maybe Unifier
 unify t1 t2 = extendUnifier t1 t2 identity
