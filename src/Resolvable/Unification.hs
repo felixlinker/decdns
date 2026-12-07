@@ -22,6 +22,7 @@ module Resolvable.Unification
   , AwayT
   , runAwayT
   , awayT
+  , awayWithT
   , away ) where
 
 import Control.Monad (guard)
@@ -238,21 +239,25 @@ runAwayT awayM = do
   return (a, Unifier $ M.fromList $ map (bimap TVar TVar) $ M.toList m)
 
 awayT :: Monad m => STerm -> AwayT m STerm
-awayT = go
+awayT = awayWithT "V"
+
+-- | Like 'awayT' but fresh variable names start with the given prefix.
+awayWithT :: Monad m => String -> STerm -> AwayT m STerm
+awayWithT prefix = go
   where
     go t | ground t = return t
     go (TVar varName) = do
       mapped <- St.gets (M.lookup varName)
-      TVar <$> maybe (freshName varName) return mapped
+      TVar <$> maybe (freshName prefix varName) return mapped
     go (TFunctor fn ts) = TFunctor fn <$> traverse go ts
     go (TForAll quantified term) = do
-      quantified' <- traverse freshName quantified
+      quantified' <- traverse (freshName prefix) quantified
       TForAll quantified' <$> go term
     go term = return term
 
-freshName :: Monad m => String -> AwayT m String
-freshName varName = do
-  n <- lift $ fresh "V"
+freshName :: Monad m => String -> String -> AwayT m String
+freshName prefix varName = do
+  n <- lift $ fresh prefix
   St.modify (M.insert varName n)
   return n
 
