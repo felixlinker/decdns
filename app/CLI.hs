@@ -34,7 +34,7 @@ main = do
       putStr (showKnowledgeBase $ S.toList rules)
     "graph" -> do
       (_, rules) <- loadConfig args
-      print $ runFresh $ resolutionOrder rules
+      print $ resolutionOrder rules
     _ | cmd `elem` ["resolves", "resolvable"] -> do
       (rootZ, rules) <- loadConfig args
       let res = runFresh $ immediateConsequences rules

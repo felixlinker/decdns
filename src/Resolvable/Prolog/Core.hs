@@ -5,7 +5,6 @@
 module Resolvable.Prolog.Core
   ( Term(..)
   , STerm
-  , mapVarsF
   , mapFrees
   , freshVar
   , wildcard
@@ -134,16 +133,6 @@ data Term a = TFunctor String [Term a]
   deriving (Eq, Ord)
 
 type STerm = Term String
-
-mapVarsF :: Applicative f => (a -> f b) -> Term a -> f (Term b)
-mapVarsF f (TFunctor n args) = TFunctor n <$> traverse (mapVarsF f) args
-mapVarsF f (TForAll vs t) = TForAll <$> traverse f vs <*> mapVarsF f t
-mapVarsF _ TEmptyList = pure TEmptyList
-mapVarsF f (TVar n) = TVar <$> f n
-mapVarsF _ (TAtom x) = pure (TAtom x)
-mapVarsF _ (TString x) = pure (TString x)
-mapVarsF _ (TInt x) = pure (TInt x)
-mapVarsF _ (TComplex x) = pure (TComplex x)
 
 -- | Substitutes free variables with terms. If auxiliary function returns
 -- 'Nothing', term remains unchanged. This allows for sharing unchanged subterms

@@ -3,6 +3,8 @@ module Main (main) where
 import Test.Tasty (defaultMain, testGroup)
 
 import qualified Resolvable.UnificationSpec as UnificationSpec
+import qualified Resolvable.UnificationTreeSpec as UnificationTreeSpec
+import qualified Resolvable.ConsequencesSpec as ConsequencesSpec
 import qualified Resolvable.Prolog.CoreSpec as PrologCoreSpec
 import qualified Resolvable.Constraint.NeqsSpec as NeqsSpec
 import qualified Resolvable.Constraint.StoreSpec as StoreSpec
@@ -34,6 +36,8 @@ main = do
     testGroup
       "dns-regressor"
       [ UnificationSpec.tests
+      , UnificationTreeSpec.tests
+      , ConsequencesSpec.tests
       , PrologCoreSpec.tests
       , DisunificationSpec.tests
       , NameConstraintSpec.tests

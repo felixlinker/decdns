@@ -1,6 +1,7 @@
 {-# LANGUAGE ViewPatterns #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE TupleSections #-}
 module Resolvable.Consequences
   ( ResolutionOrder
   , resolutionOrder
@@ -11,15 +12,11 @@ module Resolvable.Consequences
   , immediateConsequences
   , allResolvable ) where
 
-import Control.Monad (foldM, guard)
-import Control.Monad.Trans.Class (lift)
-import Control.Monad.Trans.Except (runExcept)
-import Data.Either (fromRight)
-import Data.Foldable (Foldable(foldl'))
+import Data.Foldable (foldl')
 import Data.Functor.Identity (Identity)
 import qualified Data.Set as S
 import qualified Data.Map as M
-import Data.Maybe (listToMaybe, mapMaybe, isJust, fromMaybe)
+import Data.Maybe (fromMaybe, mapMaybe)
 
 import DNS.Name (Name)
 import qualified DNS.RecordType as T
@@ -28,40 +25,37 @@ import Resolvable.Prolog.Core
 import Resolvable.Prolog.TermView
 import Resolvable.Resolution
 import Resolvable.Unification
+import qualified Resolvable.UnificationTree as UT
 import Resolvable.Resolvability (RComp(rid))
 import qualified Util.Graph as G
 import qualified Util.Container as C
 import qualified Util.CondensationGraph as CG
-import Util.Monad (exceptMaybe)
-import Util.Fixpoint
+import Util.Fixpoint (fixpointM, changed, unchanged)
 import Util.Fresh
+import Util.Monad (concatMapM)
 
 type CSolver a = Solver Identity a
 
-awayR :: Monad m => Rule a -> FreshT m (Rule a)
-awayR (Rule a h b) = fmap fst $ runAwayT $ do
-  fr <- traverse awayT (h:b)
-  case fr of
-    (h':b') -> return $ Rule a h' b'
-    _ -> undefined
-
--- | @match r@ is meant to be partially applied: the body of @r@ is partitioned
--- only once and then matched against many candidate rules.
-match :: Rule a -> Rule a -> Bool
-match (Rule _ hr b)
-  | not (isResolves hr) = const False
-  | otherwise = aux
+-- TODO: This 'match' inspects body constraints and searcher for matching heads.
+-- Might be worthwhile to peek into matched constraints as well, as those could
+-- be contradictory.
+-- | The annotations of all heads that unify with some @resolves@ atom of a
+-- rule's body such that the rule's constraints remain satisfiable.
+match :: UT.Tree Int -> Rule a -> S.Set Int
+-- TODO: Maybe use foldr?
+match heads (Rule _ h b)
+  -- TODO: I believe first branch can be deleted; UT.match already checks functor
+  | not (isResolves h) = S.empty
+  | otherwise = foldl' add S.empty (concatMap (\p -> UT.match p heads identity) b')
   where
     st :: Store.ConstraintStore
     b' :: [STerm]
     (st, b') = filter isResolves <$> Store.partitionConstraints b
 
-    aux :: Rule a -> Bool
-    aux (Rule _ h _)
-      | not (isResolves h) = False
-      | otherwise = isJust $ do
-        u <- listToMaybe $ mapMaybe (`unify` h) b'
-        maybe (return ()) guard $ Store.solve $ Store.simplify $ apply u st
+    add acc (u, i)
+      | S.member i acc = acc
+      | Store.solve (Store.simplify (apply u st)) == Just False = acc
+      | otherwise = S.insert i acc
 
 type TaggedRule = C.Tagged Int (Rule RComp)
 
@@ -70,16 +64,26 @@ taggedRule r = C.Tagged (rid $ rannotation r) r
 
 type ResolutionOrder = G.Graph TaggedRule
 
-resolutionOrder :: forall m. Monad m => S.Set (Rule RComp) -> FreshT m ResolutionOrder
+-- | Rules need not be renamed apart: the heads in the tree only contain tree
+-- variables.
+resolutionOrder :: S.Set (Rule RComp) -> ResolutionOrder
 resolutionOrder rs =
   let (facts, rs') = S.partition (not. any isResolves . rbody) rs
       gInit = foldr ((`G.insert` S.empty) . taggedRule) G.empty facts
-  in  foldM go gInit rs'
+  -- TODO: Could also your foldr here
+  in  foldl' go gInit rs'
   where
-    go :: ResolutionOrder -> Rule RComp -> FreshT m ResolutionOrder
-    go ord r = do
-      matchR <- match <$> awayR r
-      return $ G.insert (taggedRule r) (S.map taggedRule $ S.filter matchR rs) ord
+    heads :: UT.Tree Int
+    heads = UT.fromList
+      $ map (\r -> (rhead r, rid $ rannotation r))
+      $ filter (isResolves . rhead)
+      $ S.toList rs
+
+    byId :: M.Map Int TaggedRule
+    byId = foldr (\r -> M.insert (rid $ rannotation r) (taggedRule r)) M.empty rs
+
+    go :: ResolutionOrder -> Rule RComp -> ResolutionOrder
+    go ord r = G.insert (taggedRule r) (S.map (byId M.!) (match heads r)) ord
 
 data Fact = Fact STerm Store.ConstraintStore
   deriving (Eq, Ord)
@@ -93,8 +97,11 @@ awayF (Fact h st) = fmap fst $ runAwayT $ do
 canonFact :: Fact -> Fact
 canonFact = runFresh . awayF
 
-factSet :: Foldable f => f Fact -> S.Set Fact
-factSet = foldr (S.insert . canonFact) S.empty
+type Facts = UT.Tree Store.ConstraintStore
+
+-- TODO: Probably don't need; Facts already deduplicate so I might as well return the list immediately
+factSet :: Facts -> S.Set Fact
+factSet = S.fromList . map (canonFact . uncurry Fact) . UT.toList
 
 instance Unify Fact where
   extendUnifier (Fact f _) (Fact f' _) = extendUnifier f f'
@@ -113,71 +120,61 @@ instance Show Fact where
 toRule :: Fact -> Rule ()
 toRule (Fact f cs) = Rule () f (Store.toBody cs)
 
-solveBody :: S.Set Fact -> Rule a -> CSolver (S.Set Fact)
-solveBody fs r = do
-  Rule _ h b <- lift $ awayR r
+-- | A rule's head, constraint store, and remaining body.
+type Pending = (STerm, Store.ConstraintStore, [STerm])
+
+solveBody :: Facts -> Rule a -> CSolver Facts
+solveBody fs (Rule _ h b) = do
   let (st, b') = Store.partitionConstraints b
-  let us = foldl' solvePredicate [(identity, st)] b'
-  facts <- concat <$> mapM (uncurry $ toFact h) us
-  return $ factSet facts
+  UT.fromList <$> solveGoal (h, st, b')
   where
-    toFact :: STerm -> Unifier -> Store.ConstraintStore -> CSolver [Fact]
-    toFact h u st = do
-      reduced <- Store.simplifyCached (apply u st)
-      return $ Fact (apply u h) <$> reduced
+    solveGoal :: Pending -> CSolver [(STerm, Store.ConstraintStore)]
+    solveGoal (h', st, []) = map (h',) <$> Store.simplifyCached st
+    solveGoal (h', st, p:ps) = do
+      sts <- Store.simplifyCached st
+      concatMapM solveAtom sts
+      where
+        solveAtom :: Store.ConstraintStore -> CSolver [(STerm, Store.ConstraintStore)]
+        solveAtom st' = case toView p of
+            TVResolves {} -> rec
+              $ map (\(u, stNew) -> UT.renameApart $ apply u (h', st' <> stNew, ps))
+              $ UT.match p fs identity
+            TVMin {} -> solveGoal (h', st', member p (list minFacts) : ps)
+            TVMember x l -> rec
+              $ mapMaybe (fmap (`apply` (h', st', ps)) . unify x)
+              $ fromMaybe [] (collectList l)
+            _ -> error "unsupported atom encountered"
+          where
+            rec :: [Pending] -> CSolver [(STerm, Store.ConstraintStore)]
+            rec = concatMapM solveGoal
 
-    solvePredicate :: [(Unifier, Store.ConstraintStore)] -> STerm -> [(Unifier, Store.ConstraintStore)]
-    solvePredicate choices p = case toView p of
-      TVResolves {} ->
-        -- Prefilter for performance
-        let candidates = filter (\(Fact h _) -> compatible p h) (S.toList fs)
-        in concatMap
-          (\(u, accSt) -> foldr
-            (\(Fact h st) acc ->
-              maybe acc (\u' -> (u', apply u' (accSt <> st)) : acc) (extendUnifier p h u))
-            []
-            candidates)
-          choices
-      TVMin {} -> solvePredicate choices (member p (list minFacts))
-      TVMember x l -> concatMap
-        (\(u, accSt) -> fromRight [] $ runExcept $ do
-          l' <- exceptMaybe "member" (collectList $ apply u l)
-          return $ mapMaybe (\el -> do
-            u' <- extendUnifier x el u
-            return (u', apply u' accSt))
-            l')
-        choices
-      _ -> error "unsupported atom encountered"
+solve :: Facts -> [Rule a] -> CSolver Facts
+solve kb = fmap UT.unions . mapM (solveBody kb)
 
-solveFixpoint :: forall a t. Traversable t => S.Set Fact -> t (Rule a) -> CSolver (S.Set Fact)
-solveFixpoint prog addFrom = fixpointSetM step prog
+solveFixpoint :: Facts -> [Rule a] -> CSolver Facts
+solveFixpoint kb rules = fixpointM step merge kb
   where
-    step :: S.Set Fact -> CSolver (S.Set Fact)
-    step acc = do
-      solved <- mapM (solveBody acc) addFrom
-      return $ S.unions solved
+    step acc = solve acc rules
+    merge new acc
+      | new `UT.isSubsetOf` acc = unchanged acc
+      | otherwise = changed (UT.union acc new)
 
-solve :: forall a t. Traversable t => S.Set Fact -> t (Rule a) -> CSolver (S.Set Fact)
-solve kb addFrom = do
-  solved <- mapM (solveBody kb) addFrom
-  return $ S.unions solved
-
-type Conseq = M.Map (S.Set Int) (S.Set Fact)
+type Conseq = M.Map (S.Set Int) Facts
 
 immediateConsequences :: S.Set (Rule RComp) -> Fresh (S.Set Fact)
 immediateConsequences (S.filter (isResolves . rhead) -> rs) = Store.evalCached $ do
-  ord <- lift $ resolutionOrder rs
+  let ord = resolutionOrder rs
   let topo      = fromMaybe (error "condensation graph not acyclic") $ G.toTopoList $ CG.fromGraph ord
   let looping = S.filter (\i -> i `S.member` G.next ord i) (G.elems ord)
   m <- rec looping M.empty topo
-  return $ S.unions $ M.elems m
+  return $ factSet $ UT.unions $ M.elems m
   where
     rec :: S.Set TaggedRule -> Conseq -> [(S.Set TaggedRule, S.Set (S.Set TaggedRule))] -> CSolver Conseq
     rec _ acc [] = return acc
     rec looping acc ((trs, deps):rest) = do
       let cacheK    = C.keysSet trs
       let solveRs   = map C.value $ S.toList trs
-      let inFacts   = foldr (maybe id (<>) . (`M.lookup` acc) . C.keysSet) S.empty deps
+      let inFacts   = UT.unions $ mapMaybe ((`M.lookup` acc) . C.keysSet) (S.toList deps)
       fs <- if S.size cacheK > 1 || any (`S.member` looping) trs
           then solveFixpoint inFacts solveRs
           else solve inFacts solveRs

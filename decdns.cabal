@@ -186,6 +186,7 @@ library
       Resolvable.Resolution
       Resolvable.Resolvability
       Resolvable.Unification
+      Resolvable.UnificationTree
       Resolvable.Update.Disunification
       Util.Bool
       Util.Bytes
@@ -268,12 +269,14 @@ test-suite decdns-test
       NameConstraintSpec
       Parsing.NameSpec
       Parsing.ZoneFileSpec
+      Resolvable.ConsequencesSpec
       Resolvable.Constraint.NeqsSpec
       Resolvable.Constraint.StoreSpec
       Resolvable.Prolog.CoreSpec
       Resolvable.QueryingSpec
       Resolvable.ResolutionSpec
       Resolvable.UnificationSpec
+      Resolvable.UnificationTreeSpec
       Resolvable.Update.DisunificationSpec
       Resolvable.Util
       Util.BoolSpec
