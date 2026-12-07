@@ -33,6 +33,7 @@ import Resolvable.Prolog.Core
 import Resolvable.Prolog.TermView
 import Resolvable.Unification hiding (toList)
 import Util.Fresh
+import Util.Monad (concatMapM)
 
 type Limits k = M.Map k Int
 
@@ -126,7 +127,7 @@ canonicalGoal g = fst $ runFresh $ awayG g
 resolution :: (Monad m, Ord a) => [Rule a] -> BoundedGoal a -> Unifier -> RSolver a m [(BoundedGoal a, Unifier)]
 resolution _ g@(Goal _ [] _) u = return [(g, u)]
 resolution rs g@(Goal _ (p:_) _) u = do
-  gs <- concat <$> mapM (uncurry simplify) (resolutionStep rs g)
+  gs <- concatMapM (uncurry simplify) (resolutionStep rs g)
   when (null gs && isResolves p) (failed g)
   return gs
   where
@@ -169,7 +170,7 @@ sldAll (factsFirst -> rs) = aux
     aux :: BoundedGoal k -> Unifier -> RSolver k m [Unifier]
     aux g u = do
       (done, rec) <- sld rs g u
-      recGs <- concat <$> mapM (uncurry $ sldAll rs) rec
+      recGs <- concatMapM (uncurry $ sldAll rs) rec
       when (null done && null recGs) (failed g)
       return $ done ++ recGs
 

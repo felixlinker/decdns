@@ -35,6 +35,7 @@ import qualified Resolvable.Unification as U
 import qualified Resolvable.Constraint.Neqs as N
 import Resolvable.Constraint.Solving
 import Util.List
+import Util.Monad (concatMapM)
 
 simplifyTEx :: STerm -> Ex.Except String Bool
 simplifyTEx t = case toView t of
@@ -152,7 +153,7 @@ simplifyUniversalNeqs t = case t of
     -> do
       simplified <- simplifyDisj $ N.simplifyNeq tl tr
       let grouped = groupDisj [] $ catMaybes simplified
-      concat <$> mapM (simplifyFurther . quantifyDisj) grouped
+      concatMapM (simplifyFurther . quantifyDisj) grouped
   _ -> Disjunction [t]
   where
     simplifyFurther :: Term a -> Disjunction [Term a]
@@ -228,7 +229,7 @@ simplifyCached = simplifyWithCache simplifyTCached
 type SimplifyCache m a = St.StateT (M.Map STerm Bool) m a
 
 simplifyWithCache :: forall m. Monad m => (STerm -> m (Conjunction (Maybe STerm))) -> ConstraintStore -> m [ConstraintStore]
-simplifyWithCache simp (CStore ns ts) = disjunction (return [empty]) (fmap concat . mapM logical) rewrite
+simplifyWithCache simp (CStore ns ts) = disjunction (return [empty]) (concatMapM logical) rewrite
   where
     logical :: ConstraintStore -> m [ConstraintStore]
     logical (CStore ns' ts') = do
@@ -240,7 +241,7 @@ simplifyWithCache simp (CStore ns ts) = disjunction (return [empty]) (fmap conca
     rewrite :: Disjunction [ConstraintStore]
     rewrite = conjunction
       (Disjunction [])
-      (fmap concat . mapM toStore . cnfToDnf . map simplifyUniversalNeqs)
+      (concatMapM toStore . cnfToDnf . map simplifyUniversalNeqs)
       (syntacticNots ts)
       where
         -- Keep ns because above we only simplified ts

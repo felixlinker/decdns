@@ -10,7 +10,8 @@ module Util.Monad
   , handleMaybe
   , handleErrorS
   , firstP
-  , first ) where
+  , first
+  , concatMapM ) where
 
 import Control.Monad.Trans.Except (Except, ExceptT, throwE, runExcept)
 import Data.Maybe (fromMaybe)
@@ -53,3 +54,6 @@ firstP p (h:t) m = do
 
 first :: Monad m => [a] -> (a -> m Bool) -> m Bool
 first as = fmap (fromMaybe False) . firstP id as
+
+concatMapM :: Monad m => (a -> m [b]) -> [a] -> m [b]
+concatMapM f = fmap concat . mapM f

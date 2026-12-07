@@ -41,6 +41,7 @@ import qualified DNS.RRSet as RRSet
 import qualified Util.Tree as T
 import Data.Bifunctor (Bifunctor(bimap))
 import Data.Foldable (Foldable(toList))
+import Util.Monad (concatMapM)
 
 data AZone a t b = Zone
   { zoneName :: Name a
@@ -56,7 +57,7 @@ zshow printf initSt (Zone _ r) = St.evalState (go [] r) initSt
     go  :: [a] -> T.Node a (t b) -> St.State s [String]
     go nameAcc (T.Node d cs) = do
       showD <- mapM (printf nameAcc) (toList d)
-      showCs <- concat <$> mapM (\(l, n) -> go (l:nameAcc) n) (M.toAscList cs)
+      showCs <- concatMapM (\(l, n) -> go (l:nameAcc) n) (M.toAscList cs)
       return $ showD ++ showCs
 
 instance (Eq a, Label a, Traversable t, Show b) => Show (AZone a t b) where
