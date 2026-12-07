@@ -38,8 +38,8 @@ main = do
     _ | cmd `elem` ["resolves", "resolvable"] -> do
       (rootZ, rules) <- loadConfig args
       let res = runFresh $ immediateConsequences rules
-      let facts = if cmd == "resolvable" then allResolvable rootZ res else res
-      putStrLn $ showKnowledgeBase $ map toRule $ S.toList facts
+      let facts = if cmd == "resolvable" then S.toList (allResolvable rootZ res) else res
+      putStrLn $ showKnowledgeBase $ map toRule facts
     "parse-only" -> do
       parsed <- parseZones args
       mapM_ printZone parsed

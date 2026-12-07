@@ -96,9 +96,10 @@ canonFact = runFresh . awayF
 
 type Facts = UT.Tree Store.ConstraintStore
 
--- TODO: Probably don't need; Facts already deduplicate so I might as well return the list immediately
-factSet :: Facts -> S.Set Fact
-factSet = S.fromList . map (canonFact . uncurry Fact) . UT.toList
+-- | The facts of a tree. The tree already deduplicates facts up to variable
+-- renaming, so the result contains no duplicates.
+factList :: Facts -> [Fact]
+factList = map (canonFact . uncurry Fact) . UT.toList
 
 instance Unify Fact where
   extendUnifier (Fact f _) (Fact f' _) = extendUnifier f f'
@@ -158,13 +159,13 @@ solveFixpoint kb rules = fixpointM step merge kb
 
 type Conseq = M.Map (S.Set Int) Facts
 
-immediateConsequences :: S.Set (Rule RComp) -> Fresh (S.Set Fact)
+immediateConsequences :: S.Set (Rule RComp) -> Fresh [Fact]
 immediateConsequences (S.filter (isResolves . rhead) -> rs) = Store.evalCached $ do
   let ord = resolutionOrder rs
   let topo      = fromMaybe (error "condensation graph not acyclic") $ G.toTopoList $ CG.fromGraph ord
   let looping = S.filter (\i -> i `S.member` G.next ord i) (G.elems ord)
   m <- rec looping M.empty topo
-  return $ factSet $ UT.unions $ M.elems m
+  return $ factList $ UT.unions $ M.elems m
   where
     rec :: S.Set TaggedRule -> Conseq -> [(S.Set TaggedRule, S.Set (S.Set TaggedRule))] -> CSolver Conseq
     rec _ acc [] = return acc
@@ -177,8 +178,8 @@ immediateConsequences (S.filter (isResolves . rhead) -> rs) = Store.evalCached $
           else solve inFacts solveRs
       rec looping (M.insert cacheK fs acc) rest
 
-allResolvable :: Name String -> S.Set Fact -> S.Set Fact
-allResolvable (nameTerm -> startZone) = foldr aux S.empty . S.toList
+allResolvable :: Name String -> [Fact] -> S.Set Fact
+allResolvable (nameTerm -> startZone) = foldr aux S.empty
   where
     aux :: Fact -> S.Set Fact -> S.Set Fact
     aux f acc = maybe acc (`S.insert` acc) (resolvableFact startZone f)

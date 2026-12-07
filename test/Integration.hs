@@ -3,7 +3,6 @@ module Integration (tests) where
 import Control.Monad (forM_)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (runExceptT, runExcept, except)
-import qualified Data.Set as S
 import System.FilePath ((</>))
 
 import DNS.Name (Name, root)
@@ -686,7 +685,7 @@ exampleConfigTest config = withResource (resolvableQueries config) (const $ retu
           else label
     shortenLabel term = term
 
-assertMatch :: Bool -> STerm -> S.Set Fact -> Assertion
+assertMatch :: Foldable t => Bool -> STerm -> t Fact -> Assertion
 assertMatch expected term facts =
   assertBool (show term ++ if expected then " had no matching fact" else " unexpectedly matched a fact")
     (any (coversTerm term) facts == expected)
@@ -722,7 +721,7 @@ queryTerms mZone mRtype mQname mVerification mAuth = do
   auth <- maybe wildcard return mAuth
   return (zone, rtype, qname, ver, auth)
 
-resolvableQueries :: ExampleConfig -> IO (S.Set Fact)
+resolvableQueries :: ExampleConfig -> IO [Fact]
 resolvableQueries config = do
   (roots, zones) <- loadConfig config
   failLeft $ runFresh $ runExceptT $ do

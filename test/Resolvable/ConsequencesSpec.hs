@@ -19,7 +19,7 @@ program :: [(STerm, [STerm])] -> S.Set (Rule RComp)
 program clauses = S.fromList [Rule (RComp i Nothing) h b | (i, (h, b)) <- zip [0..] clauses]
 
 outputs :: [(STerm, [STerm])] -> S.Set (Rule ())
-outputs = S.map toRule . runFresh . immediateConsequences . program
+outputs = S.fromList . map toRule . runFresh . immediateConsequences . program
 
 -- | The rule IDs each rule depends on.
 dependencies :: [(STerm, [STerm])] -> [(Int, [Int])]
