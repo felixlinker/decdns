@@ -7,11 +7,13 @@ module Resolvable.Update.Disunification
 import Control.Monad (guard, unless)
 import Control.Monad.Trans.Except (ExceptT, throwE)
 import Data.List (nub)
+import qualified Data.IntMap.Strict as IM
 import qualified Data.Set as S
 
 import qualified Resolvable.Constraint.Store as Store
 import Resolvable.Consequences
 import qualified Resolvable.Unification as U
+import qualified Resolvable.UnificationTree as UT
 import Resolvable.Prolog.Core
 import Util.Fresh (runFresh)
 
@@ -57,7 +59,17 @@ computeRegressions (S.toList -> resOld) (S.toList -> resNew) = do
     throwE "old facts are not constraint-closed"
   unless (all constraintClosed resNew) $
     throwE "new facts are not constraint-closed"
-  return $ S.fromList $ concatMap (`withouts` resNew) resOld
+  return $ S.fromList $ concatMap (\f -> withouts f (candidates f)) resOld
+  where
+    indexed :: IM.IntMap Fact
+    indexed = IM.fromList (zip [0 ..] resNew)
+
+    heads :: UT.Tree Int
+    heads = UT.fromList [ (t, i) | (i, Fact t _) <- IM.toList indexed ]
+
+    candidates :: Fact -> [Fact]
+    candidates (Fact t _) =
+      map ((indexed IM.!) . snd) (UT.match (UT.renameApart t) heads U.identity)
 
 constraintClosed :: Fact -> Bool
 constraintClosed (Fact t (Store.toBody -> cs)) =
