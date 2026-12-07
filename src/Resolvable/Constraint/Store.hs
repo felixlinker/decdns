@@ -122,10 +122,11 @@ instance Semigroup ConstraintStore where
   CStore ns os <> CStore ns' os' = CStore (ns <> ns') (os <> os')
 
 awaySt :: Monad m => ConstraintStore -> U.AwayT m ConstraintStore
-awaySt (CStore neqs ts) = do
-  neqs' <- traverse (bitraverse U.awayT U.awayT) neqs
-  ts' <- traverse U.awayT ts
-  return $ CStore neqs' ts'
+awaySt = U.traverseTerms U.awayT
+
+instance U.TermStore ConstraintStore where
+  traverseTerms f (CStore neqs ts) =
+    CStore <$> traverse (bitraverse f f) neqs <*> traverse f ts
 
 partitionConstraints :: [STerm] -> (ConstraintStore, [STerm])
 partitionConstraints = foldr addConstraint (empty, [])

@@ -5,6 +5,7 @@ module Resolvable.Unification
   , (~>)
   , Unify(..)
   , Apply(..)
+  , TermStore(..)
   , identity
   , isIdentity
   , termIdentity
@@ -58,6 +59,18 @@ instance Apply (Rule a) where
 
 instance (Apply a, Ord a) => Apply (S.Set a) where
   apply u = S.map (apply u)
+
+-- | Values that store terms, e.g., payloads whose terms may share variables
+-- with an annotated term.
+class Ord a => TermStore a where
+  traverseTerms :: Applicative f => (STerm -> f STerm) -> a -> f a
+
+-- | Stores without terms, e.g., identifiers.
+instance TermStore () where
+  traverseTerms _ = pure
+
+instance TermStore Int where
+  traverseTerms _ = pure
 
 identity :: Unifier
 identity = Unifier M.empty
