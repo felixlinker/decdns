@@ -82,6 +82,9 @@ instance TermStore STerm where
 instance TermStore a => TermStore [a] where
   traverseTerms f = traverse (traverseTerms f)
 
+instance (TermStore a, TermStore b) => TermStore (a, b) where
+  traverseTerms f (a, b) = (,) <$> traverseTerms f a <*> traverseTerms f b
+
 instance (TermStore a, TermStore b, TermStore c) => TermStore (a, b, c) where
   traverseTerms f (a, b, c) = (,,) <$> traverseTerms f a <*> traverseTerms f b <*> traverseTerms f c
 

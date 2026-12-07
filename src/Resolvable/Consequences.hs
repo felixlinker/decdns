@@ -35,24 +35,23 @@ import Util.Monad (concatMapM)
 
 type CSolver a = Solver Identity a
 
--- TODO: This 'match' inspects body constraints and searcher for matching heads.
--- Might be worthwhile to peek into matched constraints as well, as those could
--- be contradictory.
--- | The annotations of all heads that unify with some @resolves@ atom of a
--- rule's body such that the rule's constraints remain satisfiable.
-match :: UT.Tree Int -> Rule a -> S.Set Int
-match heads (Rule _ h b)
-  -- TODO: I believe first branch can be deleted; UT.match already checks functor
-  | not (isResolves h) = S.empty
-  | otherwise = foldr add S.empty (concatMap (\p -> UT.match p heads identity) b')
+-- | Heads of rules annotated with the rule's ID and constraints.
+type Heads = UT.Tree (Int, Store.ConstraintStore)
+
+-- | The IDs of all heads that unify with some atom of a rule's body such that
+-- the rule's constraints together with the matched head's constraints remain
+-- satisfiable. Only @resolves@ heads are stored, so 'UT.match' only matches
+-- @resolves@ atoms.
+match :: Heads -> Rule a -> S.Set Int
+match heads (Rule _ _ b) = foldr add S.empty (concatMap (\p -> UT.match p heads identity) b')
   where
     st :: Store.ConstraintStore
     b' :: [STerm]
-    (st, b') = filter isResolves <$> Store.partitionConstraints b
+    (st, b') = Store.partitionConstraints b
 
-    add (u, i) acc
+    add (u, (i, stHead)) acc
       | S.member i acc = acc
-      | Store.solve (Store.simplify (apply u st)) == Just False = acc
+      | Store.solve (Store.simplify (apply u (st <> stHead))) == Just False = acc
       | otherwise = S.insert i acc
 
 type TaggedRule = C.Tagged Int (Rule RComp)
@@ -70,9 +69,9 @@ resolutionOrder rs =
       gInit = foldr ((`G.insert` S.empty) . taggedRule) G.empty facts
   in  foldr go gInit rs'
   where
-    heads :: UT.Tree Int
+    heads :: Heads
     heads = UT.fromList
-      $ map (\r -> (rhead r, rid $ rannotation r))
+      $ map (\r -> (rhead r, (rid $ rannotation r, fst $ Store.partitionConstraints $ rbody r)))
       $ filter (isResolves . rhead)
       $ S.toList rs
 
