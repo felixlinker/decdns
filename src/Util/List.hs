@@ -4,10 +4,12 @@ module Util.List
   , zipWithStrict
   , zipStrict
   , foldrWith
-  , snub ) where
+  , snub
+  , mapChanged ) where
 
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Set as S
+import Data.Maybe (fromMaybe, isNothing)
 
 nonEmpty :: Foldable t => t a -> Maybe (NE.NonEmpty a)
 nonEmpty = foldr (\a -> Just . maybe (a NE.:| []) (a NE.<|)) Nothing
@@ -30,3 +32,14 @@ foldrWith f acc = foldr aux ([], acc)
 
 snub :: Ord a => [a] -> [a]
 snub = S.toAscList . S.fromList
+
+-- | Maps a list and returns 'Nothing' if no element changed. Thereby,
+-- unchanged elements and tails are shared and not copied.
+mapChanged :: (a -> Maybe a) -> [a] -> Maybe [a]
+mapChanged _ [] = Nothing
+mapChanged f (a:as) =
+  let a' = f a
+      as' = mapChanged f as
+  in  if isNothing a' && isNothing as'
+    then Nothing
+    else Just (fromMaybe a a' : fromMaybe as as')
