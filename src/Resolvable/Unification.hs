@@ -55,6 +55,9 @@ instance Apply t => Apply [t] where
 instance (Apply a, Apply b) => Apply (a, b) where
   apply u = bimap (apply u) (apply u)
 
+instance (Apply a, Apply b, Apply c) => Apply (a, b, c) where
+  apply u (a, b, c) = (apply u a, apply u b, apply u c)
+
 instance Apply (Rule a) where
   apply u (Rule ann h b) = Rule ann (apply u h) (apply u b)
 
@@ -72,6 +75,15 @@ instance TermStore () where
 
 instance TermStore Int where
   traverseTerms _ = pure
+
+instance TermStore STerm where
+  traverseTerms f = f
+
+instance TermStore a => TermStore [a] where
+  traverseTerms f = traverse (traverseTerms f)
+
+instance (TermStore a, TermStore b, TermStore c) => TermStore (a, b, c) where
+  traverseTerms f (a, b, c) = (,,) <$> traverseTerms f a <*> traverseTerms f b <*> traverseTerms f c
 
 identity :: Unifier
 identity = Unifier M.empty
