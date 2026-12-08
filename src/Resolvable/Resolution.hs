@@ -14,24 +14,25 @@ module Resolvable.Resolution
   , BoundedGoal
   , Limits
   , goal
-  , sld
+  , Search(..)
   , sldAll
   , sldSome
+  , sldFirst
   , clearFailures
   , runSLD ) where
 
 import Control.Monad (when, guard)
 import Control.Monad.Trans.Class (lift)
 import qualified Control.Monad.Trans.State as St
-import Data.Maybe (mapMaybe, maybeToList, isNothing)
-import Data.List (uncons, partition, intercalate)
+import Data.Maybe (mapMaybe, maybeToList)
+import Data.List (partition, intercalate, sortOn, uncons)
 import qualified Data.Map as M
-import qualified Data.Set as S
 
 import qualified Resolvable.Constraint.Store as Store
 import Resolvable.Prolog.Core
 import Resolvable.Prolog.TermView
 import Resolvable.Unification hiding (toList)
+import qualified Resolvable.UnificationTree as UT
 import Util.Fresh
 import Util.Monad (concatMapM)
 
@@ -76,16 +77,8 @@ type RSolver k m a = Solver (Failures k m) a
 liftFailures :: Monad m => Failures k m a -> RSolver k m a
 liftFailures = lift . lift
 
-clearFailures :: Monad m => RSolver k m (S.Set (BoundedGoal k))
-clearFailures = liftFailures $ do
-  failures <- St.get
-  St.put M.empty
-  return $ S.mapMonotonic fromSLDGoal $ M.keysSet failures
-
-whenNotFailed :: (Monad m, Ord k) => BoundedGoal k -> RSolver k m [a] -> RSolver k m [a]
-whenNotFailed g m = do
-  b <- liftFailures $ St.gets (hasFailed g)
-  if b then return [] else m
+clearFailures :: Monad m => RSolver k m ()
+clearFailures = liftFailures $ St.put M.empty
 
 failed :: (Monad m, Ord k) => BoundedGoal k -> RSolver k m ()
 failed = liftFailures . St.modify . putFailure
@@ -97,9 +90,6 @@ type SLDGoal a = Goal a [STerm]
 
 type BoundedGoal k = SLDGoal (Limits k)
 
-fromSLDGoal :: SLDGoal a -> BoundedGoal k
-fromSLDGoal (Goal _ ts st) = Goal M.empty ts st
-
 finished :: Foldable f => Goal k (f a) -> Bool
 finished (Goal _ gs _) = null gs
 
@@ -108,6 +98,9 @@ instance Apply a => Apply (Goal k a) where
 
 instance Show (SLDGoal k) where
   show (Goal _ a st) = ":- " ++ intercalate ", " (map show $ a ++ Store.toBody st) ++ "."
+
+instance (Ord k, TermStore a) => TermStore (Goal k a) where
+  traverseTerms f (Goal limits ts st) = Goal limits <$> traverseTerms f ts <*> traverseTerms f st
 
 instance Functor (Goal k) where
   fmap f (Goal limits as st) = Goal limits (f as) st
@@ -124,11 +117,19 @@ awayG (Goal limits ts st) = runAwayT $ do
 canonicalGoal :: BoundedGoal k -> BoundedGoal k
 canonicalGoal g = fst $ runFresh $ awayG g
 
-resolution :: (Monad m, Ord a) => [Rule a] -> BoundedGoal a -> Unifier -> RSolver a m [(BoundedGoal a, Unifier)]
+-- | Rules and their index in the program.
+newtype RuleBase k = RuleBase (UT.Tree (Int, Rule k))
+
+ruleBase :: [Rule k] -> RuleBase k
+ruleBase = RuleBase . UT.fromList . zipWith (\i r -> (rhead r, (i, r))) [0..] . factsFirst
+
+-- | Resolvents of a goal after simplifying their constraints. If the selected
+-- atom has no resolvents, the goal is a dead end and recorded as failed.
+resolution :: (Monad m, Ord a) => RuleBase a -> BoundedGoal a -> Unifier -> RSolver a m [(BoundedGoal a, Unifier)]
 resolution _ g@(Goal _ [] _) u = return [(g, u)]
-resolution rs g@(Goal _ (p:_) _) u = do
-  gs <- concatMapM (uncurry simplify) (resolutionStep rs g)
-  when (null gs && isResolves p) (failed g)
+resolution rs g u = do
+  gs <- concatMapM (uncurry simplify) (resolutionStep rs (UT.renameApart g))
+  when (null gs) (failed g)
   return gs
   where
     simplify :: Monad m => BoundedGoal a -> Unifier -> RSolver a m [(BoundedGoal a, Unifier)]
@@ -136,62 +137,72 @@ resolution rs g@(Goal _ (p:_) _) u = do
       st' <- Store.simplifyCached st
       return $ (, u ~> u') . Goal ts limits <$> st'
 
-resolutionStep :: forall k. Ord k => [Rule k] -> BoundedGoal k -> [(BoundedGoal k, Unifier)]
+resolutionStep :: forall k. Ord k => RuleBase k -> BoundedGoal k -> [(BoundedGoal k, Unifier)]
 resolutionStep _ g@(Goal _ [] _) = [(g, identity)]
-resolutionStep rs (Goal limits (p:t) st) = case toView p of
+resolutionStep rs@(RuleBase heads) (Goal limits (p:t) st) = case toView p of
   TVMin {} -> resolutionStep rs (Goal limits (member p (list minFacts) : t) st)
   TVMember x l -> do
     l' <- maybeToList $ collectList l
     u <- mapMaybe (unify x) l'
     return (apply u (Goal limits t st), u)
-  _ -> mapMaybe unifyRule rs
+  _ -> mapMaybe (uncurry resolvent . fmap snd) $ sortOn (fst . snd) $ UT.match p heads identity
   where
-    unifyRule :: Rule k -> Maybe (BoundedGoal k, Unifier)
-    unifyRule (Rule annotation h b) = do
+    resolvent :: Unifier -> Rule k -> Maybe (BoundedGoal k, Unifier)
+    resolvent u (Rule annotation _ b) = do
       let (stR, b') = Store.partitionConstraints b
-      u <- unify p h
       limits' <- checkLimits annotation limits
       return (apply u (Goal limits' (b' ++ t) (stR <> st)), u)
 
-sld :: (Monad m, Ord k) => [Rule k] -> BoundedGoal k -> Unifier -> RSolver k m ([Unifier], [(BoundedGoal k, Unifier)])
-sld _ (Goal _ [] _) u = return ([u], [])
+-- | Bool encodes whether the goal had no resolvents.
+sld :: (Monad m, Ord k) => RuleBase k -> BoundedGoal k -> Unifier -> RSolver k m ([Unifier], [(BoundedGoal k, Unifier)], Bool)
+sld _ (Goal _ [] _) u = return ([u], [], False)
 sld rs g u = do
   (g', u') <- lift $ awayG g
-  gs <- whenNotFailed g $ resolution rs g' (u ~> u')
+  memoized <- liftFailures $ St.gets (hasFailed g)
+  gs <- if memoized then return [] else resolution rs g' (u ~> u')
   let (done, rec) = partition (finished . fst) gs
-  return (map snd done, rec)
+  return (map snd done, rec, not memoized && null gs)
 
 factsFirst :: [Rule k] -> [Rule k]
 factsFirst = uncurry (++) . partition (null . snd . Store.partitionConstraints . rbody)
 
 sldAll :: forall m k. (Monad m, Ord k) => [Rule k] -> BoundedGoal k -> Unifier -> RSolver k m [Unifier]
-sldAll (factsFirst -> rs) = aux
+sldAll (ruleBase -> rs) = aux
   where
     aux :: BoundedGoal k -> Unifier -> RSolver k m [Unifier]
     aux g u = do
-      (done, rec) <- sld rs g u
-      recGs <- concatMapM (uncurry $ sldAll rs) rec
+      (done, rec, _) <- sld rs g u
+      recGs <- concatMapM (uncurry aux) rec
       when (null done && null recGs) (failed g)
       return $ done ++ recGs
 
-sldSome :: forall k m. (Monad m, Ord k) => [Rule k] -> BoundedGoal k -> Unifier -> RSolver k m (Maybe Unifier)
-sldSome (factsFirst -> rs) g0 u0 = aux [(g0, u0)]
-  where
-    aux :: [(BoundedGoal k, Unifier)] -> RSolver k m (Maybe Unifier)
-    aux [] = return Nothing
-    aux ((g, u) : gs) = do
-      (done, rec) <- sld rs g u
-      maybe (recAux rec)
-            (return . Just . fst)
-            (uncons done)
-      where
-        recAux :: [(BoundedGoal k, Unifier)] -> RSolver k m (Maybe Unifier)
-        recAux rec = do
-          r1 <- maybeFailed =<< aux rec
-          maybe (aux gs) (return . Just) r1
+-- | Outcome of a depth-first search for one solution.
+data Search k
+  = Solution Unifier
+  | Aborted (BoundedGoal k)
+  | Exhausted
 
-        maybeFailed :: Maybe Unifier -> RSolver k m (Maybe Unifier)
-        maybeFailed mu = when (isNothing mu) (failed g) >> return mu
+sldFirst :: forall k m. (Monad m, Ord k) => (BoundedGoal k -> Bool) -> [Rule k] -> BoundedGoal k -> Unifier -> RSolver k m (Search k)
+sldFirst stop (ruleBase -> rs) g0 u0 = aux [(g0, u0)]
+  where
+    aux :: [(BoundedGoal k, Unifier)] -> RSolver k m (Search k)
+    aux [] = return Exhausted
+    aux ((g, u) : gs) = do
+      (done, rec, noResolvent) <- sld rs g u
+      maybe (aux rec >>= \r -> case r of
+                _ | noResolvent && stop g
+                          -> return (Aborted g)
+                Exhausted -> failed g >> aux gs
+                _         -> return r)
+            (return . Solution . fst)
+            (uncons done)
+
+sldSome :: (Monad m, Ord k) => [Rule k] -> BoundedGoal k -> Unifier -> RSolver k m (Maybe Unifier)
+sldSome rs g u = do
+  r <- sldFirst (const False) rs g u
+  return $ case r of
+    Solution u' -> Just u'
+    _ -> Nothing
 
 runSLD :: Monad m => RSolver k m a -> m (a, FailureMap k)
 runSLD = (`St.runStateT` M.empty) . (`evalFreshT` 0) . Store.evalCached
