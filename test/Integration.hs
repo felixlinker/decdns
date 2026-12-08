@@ -137,6 +137,7 @@ exampleConfigs =
   , dnameLoopEmpty
   , dnameMappedDelegation
   , leafUnsigned
+  , nestedUnsigned
   , dnameSequence
   , sibblings
   , google
@@ -483,6 +484,13 @@ leafUnsigned =
   ExampleConfig "ns/leaf-unsigned" dnsRoot ["root", "example", "sub.example"]
     [ query wc (gr RT.TXT) (gr subExample) validate ad0 ]
     [ query wc (gr RT.TXT) (gr subExample) validate ad1 ]
+
+nestedUnsigned :: ExampleConfig
+nestedUnsigned =
+  ExampleConfig "ns/nested-unsigned" dnsRoot ["root", "example", "sub.example"]
+    [ query (gr dnsRoot) (gr RT.TXT) (gr subExample) validate ad0 ]
+    [ query (gr subExample) wc (gr subExample) wc ad1
+    , query wc (gr RT.TXT) (gr subExample) wc ad1 ]
 
 dnameSequence :: ExampleConfig
 dnameSequence =

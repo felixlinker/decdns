@@ -78,6 +78,10 @@ extra-source-files:
     examples/ns/leaf-unsigned/sub.example
     examples/ns/loop/ns.com.
     examples/ns/loop/root.net.
+    examples/ns/nested-unsigned/dsset-root
+    examples/ns/nested-unsigned/example
+    examples/ns/nested-unsigned/root
+    examples/ns/nested-unsigned/sub.example
     examples/ns/ns-alias/com.
     examples/ns/ns-alias/net.
     examples/ns/ns-alias/root

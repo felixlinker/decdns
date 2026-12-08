@@ -1,0 +1,74 @@
+; File written on Mon Dec  7 20:34:05 2026
+; dnssec-signzone version 9.20.30
+.			1200	IN SOA	ns. example.net. (
+					0          ; serial
+					0          ; refresh (0 seconds)
+					0          ; retry (0 seconds)
+					0          ; expire (0 seconds)
+					0          ; minimum (0 seconds)
+					)
+			1200	RRSIG	SOA 13 0 1200 (
+					20270106183405 20261207183405 184 .
+					/VkVunFL2IltcERlY2SSO2FSXCOvY5rcTQzg
+					1FUjcpYbuwNYc1UV367J90kZu0du1+3HhbAe
+					W7xpqwliPodeOg== )
+			1200	NS	ns.
+			1200	RRSIG	NS 13 0 1200 (
+					20270106183405 20261207183405 184 .
+					ntTq+ktUWhKqdFU9QfwLWaRAxVlgw5tTQRY7
+					td0H0xBDbTQqKxJ4pnwEb8jdv15ZVC99Iv/i
+					AuDVF2CHfpeo7w== )
+			0	NSEC	example. NS SOA RRSIG NSEC DNSKEY
+			0	RRSIG	NSEC 13 0 0 (
+					20270106183405 20261207183405 184 .
+					yoLNB8t+u4f9+hiPd9DdNkQFCeNoPES3J+WP
+					lAy7N76mdELKF8wpe4pd90XfCFoxLkqfrOki
+					ZZGbksmoD/XUtQ== )
+			1200	DNSKEY	256 3 13 (
+					9ZU7VUzJ/WGvWfbrw8ctQyclR9oMWYXrBvH+
+					jWPS5dYxk1zw+3VEsi/FGqxQyD28K3e0S1Mj
+					EOxtP5/9FwqKHA==
+					) ; ZSK; alg = ECDSAP256SHA256 ; key id = 184
+			1200	DNSKEY	257 3 13 (
+					f3QtWejUobgbNapj3NC/0258xRn7U8WIQ+dz
+					ixqRMHR7SbJLAF5b1Qv1or5TP9YPwrt0GQIM
+					axpq24r5qXXVwg==
+					) ; KSK; alg = ECDSAP256SHA256 ; key id = 3942
+			1200	RRSIG	DNSKEY 13 0 1200 (
+					20270106183405 20261207183405 184 .
+					KiVuZX7K5mmexdHvydCkPF8j52iol/3ltm8W
+					6rPOMQEzLTysP14QgoOzYSi8hJUjhk/46cKN
+					gJqfHiw01edbxg== )
+			1200	RRSIG	DNSKEY 13 0 1200 (
+					20270106183405 20261207183405 3942 .
+					CoJodgOoA8AR1PF6R5Lvu+w90luGSg7bHIlc
+					wvbx2VIUN7qfL2/W8Krx+zuq0cfpeBemMuPp
+					sF2Eud9HhYBpdA== )
+example.		1200	IN NS	ns.example.
+			1200	DS	12203 13 2 (
+					9F840BB404D069A4F2090E8B75E5603B270A
+					BC291836FAF547030908E3EC0FCF )
+			1200	RRSIG	DS 13 1 1200 (
+					20270106183405 20261207183405 184 .
+					qQA1yHJWaCvj8kBf5zPT0k34g1nZm+JY5Ivv
+					nG8g1H/42KagaMUtAbDyq19VoO4kJPYjXgqD
+					6Rq8xibRJpt3cA== )
+			0	NSEC	ns. NS DS RRSIG NSEC
+			0	RRSIG	NSEC 13 1 0 (
+					20270106183405 20261207183405 184 .
+					IV7bYDZ526o3r5XHM0GlNzEu5tEHscfKI257
+					MgBHxbNQ7OnuYU96AWnuLfmuBdfA7AXsPDUS
+					szNUcsEy4aH+Gg== )
+ns.example.		1200	IN A	5.6.7.8
+ns.			1200	IN A	1.2.3.4
+			1200	RRSIG	A 13 1 1200 (
+					20270106183405 20261207183405 184 .
+					Ytc2kjV9nBn68qEhprRPd0Y4hhl7/uZgd5/F
+					1AK0+68U/073FMRI5mGNwzdNh0hVSP7gR8iv
+					r5QCGLHaGDD1lw== )
+			0	NSEC	. A RRSIG NSEC
+			0	RRSIG	NSEC 13 1 0 (
+					20270106183405 20261207183405 184 .
+					o8meKdgNhDXrf4DJaOf78xco2j3i1qnDVQ9M
+					x8Gdpc0lCHTYiWDCcOHKNSVZjqxEOoIEGcMp
+					XPuDFhRPdZRS9w== )
