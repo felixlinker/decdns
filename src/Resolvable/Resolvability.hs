@@ -136,8 +136,8 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
                 return $ S.singleton $ Rule rann (resolves nses t zone zOrg n' d bot (val kValDS) adChild)
                   (dnssecTypeNeqsDNSKEY t ++
                   [ isName n'
-                  , resolves nses dsType zone zone ownerNoSynth dDS bot (val kValDS) (ad 1)
                   , glue
+                  , resolves nses dsType zone zone ownerNoSynth dDS bot (val kValDS) (ad 1)
                   , zone \= zOrg
                   , resolves delegatedT t ownerNoSynth zOrg n' d bot (val kValChild) adChild
                   , member kValChildRef dDS
@@ -151,9 +151,9 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
                 return $ S.singleton $ Rule rann (resolves nses t zone zOrg n'' d bot (val kValNSEC) (ad 0))
                   (dnssecTypeNeqs t ++
                   [ isName n''
+                  , glue
                   , resolves nses nsec3Type zone zone nNSEC (list [dNSEC]) bot (val kValNSEC) (ad 1)
                   , nsec3Unsigned ownerNoSynth nNSEC dNSEC
-                  , glue
                   , zone \= zOrg
                   , resolves delegatedT t ownerNoSynth zOrg n'' d bot noVal (ad 0) ])
             , do  -- NSEC3 closest encloser proof for unsigned subzone
@@ -165,10 +165,10 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
               return $ S.singleton $ Rule rann (resolves nses t zone zOrg n'' d bot (val kValNSEC) (ad 0))
                 (dnssecTypeNeqs t ++
                 [ isName n''
+                , glue
                 , resolves nses nsec3Type zone zone nNSEC (list [dNSEC]) bot (val kValNSEC) (ad 1)
                 , resolves nses nsec3Type zone zone nNSEC' (list [dNSEC']) bot (val kValNSEC) (ad 1)
                 , closestEncloser ownerNoSynth nNSEC dNSEC nNSEC' dNSEC'
-                , glue
                 , zone \= zOrg
                 , resolves delegatedT t ownerNoSynth zOrg n'' d bot noVal (ad 0) ])
             , do  -- NSEC for unsigned subzone
@@ -178,9 +178,9 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
                 return $ S.singleton $ Rule rann (resolves nses t zone zOrg n' d bot (val kValNSEC) (ad 0))
                   (dnssecTypeNeqs t ++
                   [ isName n'
+                  , glue
                   , resolves nses nsecType zone zone ownerNoSynth (list [dNSEC]) bot (val kValNSEC) (ad 1)
                   , nsecUnsigned ownerNoSynth dNSEC
-                  , glue
                   , zone \= zOrg
                   , resolves delegatedT t ownerNoSynth zOrg n' d bot noVal (ad 0) ])
             ]
