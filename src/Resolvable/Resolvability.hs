@@ -130,15 +130,16 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
                   , resolves delegatedT t ownerNoSynth zOrg n' d alias noVal (ad 0) ])
             , do  -- Validated via DS
                 (nTail, t, zOrg, d, dDS, kValDS, kValChildRef, kValChild) <- freshVars8 ("N", "T", "Z_Org", "D", "D_DS", "K_DS", "K_ChildRef", "K_Child")
+                adChild <- freshVar "AD"
                 let n' = captureListTail nTail ownerNoSynth
                 rann <- rannot r
-                return $ S.singleton $ Rule rann (resolves nses t zone zOrg n' d bot (val kValDS) (ad 1))
+                return $ S.singleton $ Rule rann (resolves nses t zone zOrg n' d bot (val kValDS) adChild)
                   (dnssecTypeNeqsDNSKEY t ++
                   [ isName n'
                   , resolves nses dsType zone zone ownerNoSynth dDS bot (val kValDS) (ad 1)
                   , glue
                   , zone \= zOrg
-                  , resolves delegatedT t ownerNoSynth zOrg n' d bot (val kValChild) (ad 1)
+                  , resolves delegatedT t ownerNoSynth zOrg n' d bot (val kValChild) adChild
                   , member kValChildRef dDS
                   , digestValid ownerNoSynth kValChild kValChildRef
                   ])
