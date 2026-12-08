@@ -6,9 +6,10 @@ module Resolvable.Querying
   , defaultQueryConfig
   , resolve
   , resolveWith
+  , queryServer
   ) where
 
-import Control.Monad (unless, when)
+import Control.Monad (unless, when, void)
 import Control.Monad.Trans.Class (lift)
 import qualified Control.Monad.Trans.State as St
 import qualified Control.Monad.Trans.Except as Ex
@@ -30,7 +31,7 @@ import qualified DNS.RecordType as T
 import DNS.Response
 import qualified DNS.ZoneFile as Z
 import qualified DNS.RRSet as RRSet
-import Resolvable.Resolvability (compileConfig, RComp (fromType), nsesTerm)
+import Resolvable.Resolvability (compileConfig, RComp (..), nsesTerm)
 import Resolvable.Prolog.Core
 import Resolvable.Prolog.Reverse (asName, asTType)
 import Resolvable.Prolog.TermView
@@ -61,7 +62,7 @@ defaultQueryConfig :: QueryConfig
 defaultQueryConfig = QueryConfig 53 3000000 2 100 limits putStrLn
   where
     limits :: M.Map T.Type Int
-    limits = M.fromList [(T.CNAME, 5), (T.DNAME, 5), (T.NS, 10)]
+    limits = M.fromList [(T.CNAME, 5), (T.DNAME, 5), (T.NS, 10), (T.DNSKEY, 10)]
 
 type Origin = S.Set (Name String)
 
@@ -69,7 +70,10 @@ rOrigin :: Foldable f => f (Record a) -> Origin
 rOrigin = S.fromList . RRSet.nsNames . map value . toList
 
 data Query = Query Origin (Name String, T.Type, Name String)
-  deriving (Eq, Ord)
+  deriving Ord
+
+instance Eq Query where
+  Query o (_, t, n) == Query o' (_, t', n') = (o, t, n) == (o', t', n')
 
 instance Show Query where
   show (Query _ (ns, t, n)) = unwords ['@' : show ns, show t, show n]
@@ -104,13 +108,6 @@ getsState = lift . St.gets
 modState :: (QueryState -> QueryState) -> RuleBase ()
 modState = lift . St.modify
 
-whenNotQueried :: Query -> RuleBase Bool -> RuleBase Bool
-whenNotQueried q m = do
-  qs <- getsState queried
-  if q `notElem` qs
-    then modState (\qst -> qst { queried = q : queried qst }) >> m
-    else return False
-
 checkQueryBudget :: RuleBase ()
 checkQueryBudget = do
   qs <- getsState remainingQueries
@@ -120,19 +117,18 @@ checkQueryBudget = do
 liftRuleBase :: RuleBase a -> OnlineSolver a
 liftRuleBase = lift . lift . lift
 
-getRules :: RuleBase (S.Set (Rule (Maybe T.Type)))
+getRules :: RuleBase [Rule (Maybe T.Type)]
 getRules = do
   qst <- lift St.get
   let dat = dnsData qst
       rootNSes = nameServers root dat
       zones = map compileWildcardsLiteral $ cachedZones dat
   compiled <- either Ex.throwE return $ runFresh $ Ex.runExceptT $ compileConfig root zones
-  -- Can use map monotonic because rule ordering ignores annotation
-  let rs = S.mapMonotonic annot compiled
-  return $ S.insert (rootRule rootNSes) rs
-  where
-    annot :: Rule RComp -> Rule (Maybe T.Type)
-    annot = fmap fromType
+  let rs = map sldAnnotation $ sortOn (rid . rannotation) $ S.toList compiled
+  return $ rootRule (trustAnchors qst) rootNSes : rs
+
+sldAnnotation :: Rule RComp -> Rule (Maybe T.Type)
+sldAnnotation r@(Rule ann _ b) = r { rannotation = if null b then Nothing else fromType ann }
 
 newtype ZoneCache = ZoneCache
   { recordsByZone :: M.Map (Origin, Name String) (S.Set StandardRecord) }
@@ -194,7 +190,7 @@ nsAddrs n zc = M.findWithDefault [] n (knownAddresses zc)
 goalToQueries :: OnlineGoal -> [Query]
 goalToQueries (Goal _ [] _) = []
 goalToQueries (Goal _ (h:_) _) = case toView h of
-  TVResolves r -> snub $ mapMaybe
+  TVResolves r | resolvesZone r /= referralZone -> snub $ mapMaybe
     (\ns -> maybeExcept $ Query origin <$> ((,,) <$> asName ns <*> asTType (resolvesQType r) <*> asName (resolvesQName r)))
     nses
     where
@@ -202,17 +198,32 @@ goalToQueries (Goal _ (h:_) _) = case toView h of
       origin = S.fromList (mapMaybe (maybeExcept . asName) nses)
   _ -> []
 
-dnsLookup :: OnlineGoal -> RuleBase Bool
-dnsLookup = (`first` lookupQuery) . goalToQueries
-  where
-    lookupQuery q@(Query _ (ns, _, _)) = do
-      qst <- lift St.get
-      whenNotQueried q (first (nsAddrs ns (dnsData qst)) (dnsQuery q))
+-- | Queries that a goal suggests and that may provide new data: their question
+-- has not been asked yet, no data for it is cached, and we know an address of
+-- the server.
+followUps :: QueryState -> OnlineGoal -> [(Query, [IP])]
+followUps qst g =
+  [ (q, ips)
+  | q@(Query _ (ns, _, _)) <- goalToQueries g
+  , q `notElem` queried qst
+  , not (isCached q (dnsData qst))
+  , let ips = nsAddrs ns (dnsData qst)
+  , not (null ips) ]
+
+isCached :: Query -> ZoneCache -> Bool
+isCached (Query origin (_, t, n)) (ZoneCache cache) =
+  any (any (\r -> name r == n && recordType r == t)) $ M.filterWithKey (\(o, _) _ -> o == origin) cache
+
+queryGoal :: OnlineGoal -> RuleBase ()
+queryGoal g = do
+  qs <- followUps <$> lift St.get <*> pure g
+  void $ first qs (\(q, ips) -> first ips (dnsQuery q))
 
 dnsQuery :: Query -> IP -> RuleBase Bool
 dnsQuery q@(Query origin (_, qt, qn)) ip = do
   cfg <- getsState config
   checkQueryBudget
+  modState (\st -> st { queried = q : queried st })
   liftIO $ qtrace cfg $ unwords ["% Querying: ", show q]
   result <- liftIO $ queryServer cfg ip qt qn
   either  (const $ return False)
@@ -227,10 +238,13 @@ dnsQuery q@(Query origin (_, qt, qn)) ip = do
 
 queryServer :: QueryConfig -> IP -> T.Type -> Name String -> IO (Either W.DNSError W.DNSMessage)
 queryServer cfg ip qt qn = do
+  let (port, timeout, retries) = (queryPort cfg, queryTimeout cfg, queryRetries cfg)
+  when (port < 1 || port > 65535) $ fail "DNS port must be between 1 and 65535"
+  when (timeout <= 0 || retries <= 0) $ fail "DNS timeout and retries must be positive"
   seed <- W.makeResolvSeed W.defaultResolvConf
-    { W.resolvInfo = W.RCHostPort (show ip) (fromIntegral (queryPort cfg))
-    , W.resolvTimeout = queryTimeout cfg
-    , W.resolvRetry = queryRetries cfg
+    { W.resolvInfo = W.RCHostPort (show ip) (fromIntegral port)
+    , W.resolvTimeout = timeout
+    , W.resolvRetry = retries
     , W.resolvCache = Nothing
     }
   W.withResolver seed $ \res -> W.lookupRawCtl res (BS.pack (show qn))
@@ -241,69 +255,44 @@ queryT q n d v a = TFunctor "query" [q, n, d, v, a]
 
 queryG :: Limits (Maybe T.Type) -> T.Type -> Name String -> (STerm, OnlineGoal, Unifier)
 queryG limits qt qn =
-  let q = queryT (ttypeTerm qt) (nameTerm $ canonicalName qn) (TVar "Data") top (TVar "Validated")
+  let q = queryT (ttypeTerm qt) (nameTerm $ canonicalName qn) (TVar "Data") (TVar "Validated") (TVar "AD")
       (g0, u0) = goal limits q
   in  (q, g0, u0)
 
-rootRule :: [Name String] -> Rule (Maybe T.Type)
-rootRule nses =
-  let q = TVar "Q"; n = TVar "N"; d = TVar "D"; v = TVar "V"; a = TVar "A"; z = TVar "Z"; zOrg = TVar "Z_Org"; alias = TVar "Alias"
-  in Rule Nothing (queryT q n d v a)
-        -- TODO: Could enforce that z is root zone and make nses variable
-       [resolves (nsesTerm nses) q z zOrg n d alias v a, z \= referralZone]
+rootRule :: [RRSet String] -> [Name String] -> Rule (Maybe T.Type)
+rootRule anchors nses =
+  let q = TVar "Q"; n = TVar "N"; d = TVar "D"; k = TVar "K"; dsT = TVar "DS"; a = TVar "A"; zOrg = TVar "Z_Org"; alias = TVar "Alias"
+  in Rule Nothing (queryT q n d (val k) a)
+       [ resolves (nsesTerm nses) q (nameTerm root) zOrg n d alias (val k) a
+       , member dsT (rrsetTerm (concatMap (NE.toList . value) anchors))
+       , digestValid (nameTerm root) k dsT ]
 
-sortFailures :: [Query] -> T.Type -> Name String -> [OnlineGoal] -> [OnlineGoal]
-sortFailures qs qt qn = sortOn priority
-  where
-    -- Highest priority will get queried last.
-    priority :: OnlineGoal -> (Bool, Int, Int, Int)
-    priority failed = case goalToQueries failed of
-      [] -> (True, 3, 0, 0)
-      candidates@(Query _ (_, t, n):_) ->
-        (any (`elem` qs) candidates, group t, qnameDistance n, typePriority t)
-
-    group :: T.Type -> Int
-    group T.DNSKEY = 0
-    group t | t `elem` [T.NSEC, T.NSEC3, T.NSEC3PARAM] = 2
-    group _ = 1
-
-    qnameDistance :: Name String -> Int
-    qnameDistance n =
-      let common = maybe 0 length (intersection qn n)
-      in length qn + length n - 2 * common
-
-    typePriority :: T.Type -> Int
-    typePriority t | t == qt = 0
-    typePriority T.A = 1
-    typePriority T.AAAA = 1
-    typePriority _ = 2
-
-runOnline :: T.Type -> Name String -> OnlineGoal -> Unifier -> OnlineSolver (Maybe Unifier)
-runOnline qt qn g u = do
+runOnline :: OnlineGoal -> Unifier -> OnlineSolver (Maybe Unifier)
+runOnline g u = do
   rs <- liftRuleBase getRules
-  us <- sldSome (S.toList rs) g u
-  failures <- clearFailures
-  maybe (rec failures) (return . Just) us
+  qst <- liftRuleBase (lift St.get)
+  result <- sldFirst (not . null . followUps qst) rs g u
+  clearFailures
+  case result of
+    Solution u' -> return (Just u')
+    Exhausted -> return Nothing
+    Aborted failed -> liftRuleBase (traceGoal failed >> queryGoal failed) >> runOnline g u
   where
-    rec :: S.Set OnlineGoal -> OnlineSolver (Maybe Unifier)
-    rec failures = do
-      discovered <- liftRuleBase $ do
-        qs <- getsState queried
-        first (sortFailures qs qt qn (S.toList failures)) dnsLookup
-      if discovered then runOnline qt qn g u else return Nothing
+    traceGoal :: OnlineGoal -> RuleBase ()
+    traceGoal (Goal _ ts _) = do
+      trace <- qtrace <$> getsState config
+      liftIO $ trace $ unwords ["% Missing data for:", maybe "" (show . fst) (uncons ts)]
 
 resolve :: [RRSet String] -> [RRSet String] -> T.Type -> Name String -> IO (Maybe STerm, [Query], [Z.Zone String])
 resolve = resolveWith defaultQueryConfig
 
 resolveWith :: QueryConfig -> [RRSet String] -> [RRSet String] -> T.Type -> Name String -> IO (Maybe STerm, [Query], [Z.Zone String])
 resolveWith cfg anchors hints qt qn
-  | queryPort cfg < 1 || queryPort cfg > 65535 = fail "DNS port must be between 1 and 65535"
-  | queryTimeout cfg <= 0 || queryRetries cfg <= 0 = fail "DNS timeout and retries must be positive"
   | queryLimit cfg < 0 = fail "DNS query limit must be non-negative"
   | otherwise = do
       let (q, g0, u0) = queryG (resolutionLimits cfg) qt qn
       zc <- zoneCache
-      (result, qs, zs) <- runOnlineSolverT (qst zc) $ runOnline qt qn g0 u0
+      (result, qs, zs) <- runOnlineSolverT (qst zc) $ runOnline g0 u0
       answer <- either (\err -> putStrLn (unwords ["error:", err]) $> Nothing) return result
       return ((`apply` q) <$> answer, qs, zs)
     where

@@ -79,6 +79,9 @@ instance TermStore Int where
 instance TermStore STerm where
   traverseTerms f = f
 
+instance TermStore (Rule a) where
+  traverseTerms f (Rule ann h b) = Rule ann <$> f h <*> traverse f b
+
 instance TermStore a => TermStore [a] where
   traverseTerms f = traverse (traverseTerms f)
 
