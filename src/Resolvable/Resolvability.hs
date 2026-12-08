@@ -143,18 +143,6 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
                   , member kValChildRef dDS
                   , digestValid ownerNoSynth kValChild kValChildRef
                   ])
-            , do  -- NSEC for unsigned subzone
-                (nTail, t, zOrg, d, dNSEC, kValNSEC) <- freshVars6 ("N", "T", "Z", "D", "D_NSEC", "K_NSEC")
-                let n' = captureListTail nTail ownerNoSynth
-                rann <- rannot r
-                return $ S.singleton $ Rule rann (resolves nses t zone zOrg n' d bot (val kValNSEC) (ad 0))
-                  (dnssecTypeNeqs t ++
-                  [ isName n'
-                  , resolves nses nsecType zone zone ownerNoSynth (list [dNSEC]) bot (val kValNSEC) (ad 1)
-                  , nsecUnsigned ownerNoSynth dNSEC
-                  , glue
-                  , zone \= zOrg
-                  , resolves delegatedT t ownerNoSynth zOrg n' d bot noVal (ad 0) ])
             , do  -- NSEC3 for owner for unsigned subzone
                 (nTail, t, zOrg, d, nsecV, dNSEC, kValNSEC) <- freshVars7 ("N", "T", "Z_Org", "D", "N_NSEC", "D_NSEC", "K_NSEC")
                 let nNSEC = injectLast nsecV zone
@@ -183,6 +171,18 @@ resolvableStep rootZ roots nses zone rrset@(Named n rs) = go (rrsetType rrset)
                 , glue
                 , zone \= zOrg
                 , resolves delegatedT t ownerNoSynth zOrg n'' d bot noVal (ad 0) ])
+            , do  -- NSEC for unsigned subzone
+                (nTail, t, zOrg, d, dNSEC, kValNSEC) <- freshVars6 ("N", "T", "Z", "D", "D_NSEC", "K_NSEC")
+                let n' = captureListTail nTail ownerNoSynth
+                rann <- rannot r
+                return $ S.singleton $ Rule rann (resolves nses t zone zOrg n' d bot (val kValNSEC) (ad 0))
+                  (dnssecTypeNeqs t ++
+                  [ isName n'
+                  , resolves nses nsecType zone zone ownerNoSynth (list [dNSEC]) bot (val kValNSEC) (ad 1)
+                  , nsecUnsigned ownerNoSynth dNSEC
+                  , glue
+                  , zone \= zOrg
+                  , resolves delegatedT t ownerNoSynth zOrg n' d bot noVal (ad 0) ])
             ]
       T.CNAME ->
         let cname = maybe (error "invariant error") nameTerm (getAliased rrset)
