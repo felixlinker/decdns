@@ -37,6 +37,7 @@ nsesTerm = list . foldr ((:) . nameTerm) []
 injectLast :: forall a. Term a -> Term a -> Term a
 injectLast newLast t = case toView t of
   v@(TVList _ _ ) -> rec v
+  TVEmptyList -> rec TVEmptyList
   _ -> t
   where
     rec :: TermView a -> Term a
