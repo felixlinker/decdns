@@ -374,7 +374,8 @@ genDNSKeyFlags = sublistOf [ZoneKey, SecureEntryPoint, Other]
 genAlgorithm :: Gen AlgorithmType
 genAlgorithm =
   elements
-    [ RSAMD5
+    [ DELETE
+    , RSAMD5
     , DH
     , DSA
     , RSASHA1
@@ -388,6 +389,8 @@ genAlgorithm =
     , ED25519
     , ED448
     , SM2SM3
+    , MLDSA44
+    , MTLMLDSA44
     , ECC_GOST12
     , INDIRECT
     , PRIVATEDNS
@@ -395,7 +398,15 @@ genAlgorithm =
     ]
 
 genDigestType :: Gen DigestType
-genDigestType = elements [NULL, SHA1, SHA256, GOST_R_31_11_94, SHA384]
+genDigestType = elements
+  [ SHA1
+  , SHA256
+  , GOST_R_31_11_94
+  , SHA384
+  , GOST_R_31_11_2012
+  , SM3
+  , PRIVATEDNS253
+  , PRIVATEDNS254 ]
 
 genBytes :: Int -> Int -> Gen BS.ByteString
 genBytes minLen maxLen = do
