@@ -144,7 +144,7 @@ checkDNAME allowCNAME (Tr.Node rs cs)
 checkZoneCuts :: Tr.Node String RRSet.RDataSet -> Bool
 checkZoneCuts (Tr.Node rs cs)
   | RRSet.hasType T.NS rs =
-      typesAllIn rs [T.NS, T.DS, T.NSEC, T.RRSIG, T.A, T.AAAA]
+      typesAllIn rs [T.NS, T.DS, T.NSEC, T.NSEC3, T.RRSIG, T.A, T.AAAA]
         && all (all (`typesAllIn` [T.A, T.AAAA])) cs
   | otherwise = all checkZoneCuts cs
 
