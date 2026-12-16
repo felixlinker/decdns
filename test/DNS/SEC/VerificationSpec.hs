@@ -101,7 +101,7 @@ testKeyTag _ _ = undefined
 
 testKeyDigest :: String -> KeyTestCase -> TestTree
 testKeyDigest label (Named owner (rtype -> DNSKEY k), _, expectedDigest) = testCase label $
-  toHex (keyDigest owner SHA256 k) @?= expectedDigest
+  toHex <$> (keyDigest owner SHA256 k) @?= Just expectedDigest
 testKeyDigest _ _ = undefined
 
 type SignatureVector = (Name String, [Type], RRSIGData BS.ByteString, DNSKEYData)

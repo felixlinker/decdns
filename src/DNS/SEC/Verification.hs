@@ -100,12 +100,12 @@ keyTag (serialize -> wireFormat) =
     asDoubleOctets :: [Word16]
     asDoubleOctets = zipWith (shiftL . fromIntegral) (BS.unpack wireFormat) (intersperse 0 (repeat 8))
 
-keyDigest :: Name String -> DigestType -> DNSKEYData -> BS.ByteString
+keyDigest :: Name String -> DigestType -> DNSKEYData -> Maybe BS.ByteString
 keyDigest (canonicalName -> ownerName) digType k = case digType of
-  SHA1    -> BA.convert (digest :: Digest Hash.SHA1)
-  SHA256  -> BA.convert (digest :: Digest Hash.SHA256)
-  SHA384  -> BA.convert (digest :: Digest Hash.SHA384)
-  _ -> undefined
+  SHA1    -> Just $ BA.convert (digest :: Digest Hash.SHA1)
+  SHA256  -> Just $ BA.convert (digest :: Digest Hash.SHA256)
+  SHA384  -> Just $ BA.convert (digest :: Digest Hash.SHA384)
+  _ -> Nothing
   where
     digest :: Hash.HashAlgorithm a => Digest a
     digest = hash $ serialize ownerName <> serialize k
@@ -115,7 +115,7 @@ verifyDigest :: Name String -> DSData -> DNSKEYData -> Bool
 verifyDigest ownerName (DSData tag alg typ dig) k =
       tag == fromIntegral (keyTag k)
   &&  alg == _keyAlgorithm k
-  &&  keyDigest ownerName typ k == dig
+  &&  keyDigest ownerName typ k == Just dig
   &&  isDNSSECKey k
 
 -- See: https://datatracker.ietf.org/doc/html/rfc5155#autoid-29
