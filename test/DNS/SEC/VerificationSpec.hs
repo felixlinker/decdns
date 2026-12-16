@@ -1,4 +1,5 @@
 {-# LANGUAGE ViewPatterns #-}
+{-# LANGUAGE TupleSections #-}
 module DNS.SEC.VerificationSpec (tests) where
 
 import Data.List (uncons)
@@ -101,7 +102,7 @@ testKeyTag _ _ = undefined
 
 testKeyDigest :: String -> KeyTestCase -> TestTree
 testKeyDigest label (Named owner (rtype -> DNSKEY k), _, expectedDigest) = testCase label $
-  toHex <$> (keyDigest owner SHA256 k) @?= Just expectedDigest
+  toHex <$> keyDigest owner SHA256 k @?= Just expectedDigest
 testKeyDigest _ _ = undefined
 
 type SignatureVector = (Name String, [Type], RRSIGData BS.ByteString, DNSKEYData)
@@ -124,7 +125,7 @@ propRejectsMutatedVector =
 mutateSignatureVector :: SignatureVector -> Gen SignatureVector
 mutateSignatureVector (owner, rrset, sig, key) =
   oneof
-    [ (\sig' -> (owner, rrset, sig', key)) <$> mutateRRSIG sig
+    [ (owner, rrset, , key) <$> mutateRRSIG sig
     , do
       rrset' <- dropOne rrset
       return (owner, rrset', sig, key)
