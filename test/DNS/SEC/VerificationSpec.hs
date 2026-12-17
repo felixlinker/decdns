@@ -263,44 +263,44 @@ nsec3Vectors =
   , (mkName ["2t7b4g4vsa5smi47k61mv5bv1a22bojr", "example", ""], parseBase32Hex "kohar7mbb8dc2ce8a9qvl8hon4k53uhi")
   ]
 
--- Static vectors generated with OpenSSL dgst / pkeyutl from a canonical
+-- Static vectors generated with Python cryptography from a canonical
 -- example.com. A RRset. Verification does not generate or sign test data.
 algorithmVectors :: [SignatureVector]
 algorithmVectors =
-  [ algorithmVector RSASHA1
-    "AwEAAbNLp64gsUKTvGkthWpT37bh1Sre5gz90OLkWbVVzb8vaWhYqpmJMHT4Ra1wEIfrh7u7Akb2/CICHwpMXfH2Yfg35ezugELBLKffn0CnKVLQXHFPyeUqdu7nTERM6YXFbH4BUMlT0MEYBYoc9D0JL4x9nkp/gQw4MF46mKpcSYgp"
-    "XU5GY+4QPTPPZJd+4AYPb2tbAcxg5PrafUy2FTwftj3hgefs5g76zlfgtDrDNhqvdoGjchnlY9uwc9H7SUeDX6jk382cWfwaMTSUJ06QiC1bjO7m160lS1s2Qkqf8mNh+i7LqFVN6018M7DPtGKUkwvKUUtS8+qCiuYsbeb/c40=",
-    algorithmVector RSASHA1_NSEC3_SHA1
-    "AwEAAdokTyw+C3rGdK4trhD3JHgFDtb04M4KyIHTEmGLclyhw3ouJbG39EGOTaas+A8Bt3NkeZlBSu7lQ0pBcKgtlfxPd+xtCOAgVv7uS2VcZW1RQSIGNFbIJfL5AF1RB6nIPBgrL09DEb79ElRWEFLWOR8Ags7389N9X6BYelogu93J"
-    "Y0jmxHxniXroTULW5tWAVwO2yvhEQU/sVYFWlxxb/1Rm9gDcicGY8696CLjpDE3XDEkvNnjf1L/KXgCpQ05ri1T4z507irIPsjgqzCWQk3AaRNprGuY3+HgDNLGrUNeEk0Oewy5k8SIm5jp+zlxTz8KZNw/MuIJv9W40UwsN1R4=",
-    algorithmVector RSASHA256
-    "AwEAAcAL7DSH0kfd6aKEfukzl+T/APmKSP5sueLsFwW5QPwlBbHDjgSeh+EhTrgS8s7w8NNt8v/uHdT/B4m63171rz1L60IAGAXHve3RSpi9wt8jwPa8DwcWd/3vgPgq0doVDb7GZPGXKwkt3mY6eFNV49xikTL/hjeS9QkhayoFJD1x"
-    "NDfeRvTnx3yf5l1/bPQB28o4pk0B2ujQz1HQxG5kVYtJVJptw5r3EljE6AagyRe2xbfyezLBW7DcNhoLlis+NGZ0nvcXyiBjKU3vS3px7tOum3P3d6mISlS97LnBPJtHV64bPyS/YaQx0ey2FnXYgROdpq1TbnwSXlxufPd9W/4=",
-    algorithmVector RSASHA512
-    "AwEAAZ95dF4R5gZ/oh7aEgemeH94yIUKkHfflyzhElJRA5g+2wnzm/OwV4YicdAy3kLFrqwdS5euOJY+Voj4O6dOpC9HHWAd9HzOXVswXDOhhgZ2BQEQAdzIqwLTEMqtJOOn5IVx/dMqgTrCUKoTnv3KqFM4z/zmK7gNTvAhvS/ypM+d"
-    "nNwUOTh0XqhsM7YnwrNNG62dctpD54tv5bPGEUvauSOGm0Zv5qrHKel7pc5Pkc86BjPZC9EiMzO5WSvb0Ll4AB/R0B/kGBeu5VR+WOsDDhKTQv6zjqYAaPEpjS7lRsv0QMIuFY5T6VgwCGtTuyLBNSDcIkoRmFmTsgouZEVjcN0=",
-    algorithmVector ECDSAP256SHA256
-    "s9VqpMFF5lr9Fb2XlViB+6Ut7Lwm99phwPyUHnozh5W1iykY0qhh5Uy/hmNUAYFhC5cZrn0JlR3dliWp/KfgWw=="
-    "E6YAJmk41NfKX+dC3934NV63D3UZ8CreYtsUGNM5mPxeY7cJxzOEwDlwovOxX4NLTlommxYpC2KN+gTDSXZ26Q==",
-    algorithmVector ECDSAP384SHA384
-    "sbP183Xzc8QZPXwB12E7ii3hXu4TrckF3pz5MHv2EBknl04dapd2DMWd55+JBIOeqDYCLqb0nbcS6fUThhB0YJyRwjgBc3RK3H2e7GxBUxB21MmRR5WsNnvT4MDWMESr"
-    "g620TqxiXP+3m+ibAR8/Z9Cz0x6sKjcUavBfnwhybNcsGzbhx+MdPr0A3ngaOoTzFEvvnKuno8ycYGQHBRfOxZZCg7h/65tSYNAGAFLH0tiqRC4CiXhld/mckSSPfKkB",
-    algorithmVector ED25519
-    "BLU6Eb7F3j1QLZiW97fuY1FKndTuRa0DKzXFpvU3/d4="
-    "MCEs0RhDWOcbHRoLSaskOgg3riFKFKadFTnpiNic7YZjqEccCvEF2OC/hDf4iDEwlroussGjPUQKKROmNuQCBw==",
-    algorithmVector ED448
-    "Gpar3ixMgaxl8+5keBvvhtaPOWfdTJp3ChgZmk9aMrXTrDGu9NzCmK1XpkyH7xLmeueX/Ky0gX0A"
-    "w1wAe6eDv+iV07HmnJ9+x+s0A/BzX0yctVzaqJoMBhNxq8tL1kBGeUzn0l+yumbjwef/r99Et9QAn82wDIpihYe+uIMU4PS+PuvqJMh0Dcu+kp9XkdSbM9IrQza0I8GcbkkmPl0OmYUziwAD9EfIkBEA"
+  [ algorithmVector RSASHA1 20566
+    "AwEAAZUQmUlQC3rb8vd8MjJla74sMTycZtgs8O37SVW1jkhkx+TXBEjshl+7sn2HjfJ1ZFwhh9ihXACZGgPuM1io0VaYGSzxK1KaL4dR5RC8Kzfas2US7eQNZySLdI9d5rTfkQHNqs74uq3ehOEgQdgG2AUZLumn2LQ/D8/3NX1oujW3ITzkdUjDYTplmr3FS8P1uhZmPhWFOEBEsOMtI+7COz9QEv4G8270CIWbbjo850J0GhS3d2esNm/7Fua7VzOdMbztUznqa1cYtHFgsj4JDbG9DDTPrPwnFL/O/ixrw0HkVN6Mn0qzRcwNV6k0dmldXx1nWfbsPnmoCL4PLmbcB9c="
+    "j4Lj03hB0prQdlV1Lg4E5CD0QwaEXfdKLWF/LSJZ3nYh1+u0go1Ep2IHN1v07Td2XGnewA1wLp837JN5x1dnrL9riIfIVo0u/sPBoE2YULN6sx2IWpdPdteOgSc1H1Szz1sXqaA08sH6/diZLB7kERmX09rnLMU++QIffw/Yt0nJrRYK9lmUav+tFLr2bfDF99Z07BXIMTAupluZOeTtpIzi9A3zJ7jATaGUoTILPfkO4SGdGiP/XEMfsKRGswufdBw798Fp8MKWGy5znPkEngeOkKJi1zvVhOMw9eIc9O4pB+hzwkDtsi6AUYjAdDq2APUiYed8C5kk/7hiOYdfQA==",
+    algorithmVector RSASHA1_NSEC3_SHA1 64385
+    "AwEAAa8Ki1AKLf4RxYvKPWdso8bJd461XIPeO5V0tN9/QzeN+zfmOYta51YPeLS61tbdiogpj4eusO4JIYoaBkcg4Uu79IwBDpx302gEr2evF1p4e5eCbQOmIV2sjBRUbG3kHIgnFLgKQBN8wSzAUstqvh2a2zDaO+ro4uCpNBgkz31rJsHSgwjE69hZ9GDPJP5tEMPc8bMlR7RckuHAJ+HaYiAvBugf8LTndaJ587266E7/uwwL6brF5NNxE68qagLIdhy+foxeicjto7BoOYF1vNedPNuUi8Gf5jPoXHrg5QHGY5xW5RxbkUoYBDBmO9QPlA/sGIaFmZOtFo2HGbZIrO8="
+    "PdhlRA7MI3zmMnGeX2GWmahhYbOPlYHM3C+RgXa1NHB8uIzB+vv9Crr9nYZTmqY4eZwfe92mefIUJJ2lSv9YauuegLKUgLrXtZ4nHt/Vfgbj0GZRL59n3nFPLSfVlEk5qG9oORbyDJzaRDepSaKeLxKwwWFFM5GsVrZhdZ6NaXwy1GJiBVpfgB5xwsBWMlltpgkhouZ7esEcasnK/RGFF9PZV05K9I80fHoXeMXzilZMchPzYiOGDgGF/Wrutw9LqLaMdj0+diSDUB4UKKMG2oOY+bi5U9VW4qJavPvLvduownhz7optyNHrIeMRVnv9YcEbng1YmB745dQurXFRuQ==",
+    algorithmVector RSASHA256 17773
+    "AwEAAZQ2ef0nFuNJBJAQymln8FIPhEKiWbxTKm4wVy2Y1WgPgYX7Fc3hOqNrHAkzQLdkdo9NWucRELdPh/haylgcaTbk38R8k4FTUEBDEWRgqVndAO/h2H+z4sfSbppprWvStBT6U14WP9y5GNmW9lPGoGdfVwwJoBM2dr703P2sj1J24orgMwrYD2JcQO/e+RGqYw74qESDP/QPpJ3tKwo685ndDyT/4oBECai5vTBz+VARt/k6f/NHpE3g36PmAkPO4V+KGwmG5DA6MFYeswhFdrUhi2rTJ7inLfBcMMe4J8erbe2eeKB0txemYAmPjgHn6YDtWQuCHhBbyzsqbVfGVHc="
+    "jVBdTF0xDdXg+p7PZb4iVFafIWwRFkjTKskHZT3Ad9xXYYZ+U5UEym4d9zqnGGA2jgZVYvC4r0JgL8sRjPuWxhiILvD5gXXwlLikHS+nV/7RSfIKeHs5S5ElxwjKJog/wKDg/J1EIIaahqxkm/sc07p0na/PpzvJaDtIcstvl6IbPewaudx83Pk1OzWo9O+GVUjjrZSoiOMlpOPD5BExKc0xwnwqlhLBfpcZso2I2i7E2EkeOdmjKcdKctWtK7ncR0y/gsSM27dFj+yqI2yx5Dmo7HH3GgNwWHHzwW9cRRC3ZJwLj6Lv/+vueAR10ltJicRiPWIL3Z33n6nrvabE6A==",
+    algorithmVector RSASHA512 62373
+    "AwEAAbIipuziFbcmDH7+U/0fy+O61pIG5TdUZFi7hwEb5UPRoDiSrcJXikv9fuGKDTruAKGIrDWAKo6aWBX9FjXaz1Qjt4WsI44cG/DRQhmwQ+Q6TCjxW+tdyZaMI0Duql/g1Raxu2Tg44DApQVEsKIT0Qs2dv5axft89f6UWqTZGyofjTQVnW14r5YjFODn2Y7NqK3uY1uXGfYF/Di7R3GUCvXwbsLab8WB9PqI0hCBqHvENR9ckSyduy2pIjKC4MWHew8ptVXZucqA42fP3EwKbgq3IG+IJcTgKZQK1wOKyj0hXgMTsWHCd4t5lVCwBP/0Gqxx2ojqcrLYIKNMuRtWlO0="
+    "RAbVfwM0eWB3vrObAkPXtO9f0jFoYZyO43XUxioInPgKwrETk2PyViNP0TUAyAbA6X/Xro2QduKOf4GkZgOgYrT7Td1DcZ+T6yz2sI6c77rwRBOZZRtV69pQ+YvRv5Z0Iw8Ia6KcMwDlQjSfBmY+vXObAZ37jx9vrUaEajmDqy/wCAcmId5bl5joKkCIZcjYLMsjbq3yJiVFfjzYpI5Ac+4Xj8SFQmX8yACvjejjVFBCDbtKwArNiJJxguYHaS6ITpHuiAA0lIlBO0fcAER4RKD5V4zVzZ+WDGcDPYEa+V9dTUiWX4uxYXgXKCMyrwmLOuUY9wj3JwztnRBjH/7VbQ==",
+    algorithmVector ECDSAP256SHA256 28494
+    "s4Oo5urFD+xIBNbyTS6mB3BOt0HA6lNfCQA3uyN7ZSryHsq0NF6G5ZchGZcvCXiIgwKyu+qHsIHIxHhexUhVJw=="
+    "CUyZ5Bh3jXCzf0sGyR1UA16akxvWHDG/69KiSnVaTEfBceAKXWpsLSQhusghipe6k3mZSZgV0LwP5OmACDs76Q==",
+    algorithmVector ECDSAP384SHA384 19660
+    "ubIVTls/8QQA0kSIwEFrdc28mL2bfJCGcdUnQZt/AzuA4hUo2GFhTEE04YE+4vP2e9BUDtAeLqJfUBW38/evmABn8aZQCS7WiK4vX1eKhphqz1y2vcZ26c+sGY27tD1W"
+    "my4e9sM05zGGEL8VTn1i34pXuQvyPr4QkFW5obPTjnmruW17svoS3Zg23fY/pRVEsteRZiGFZgNOevv0yNcJGoKAA5TuIL97ydpHB3TzsY3RYhryQ51rYlPGDW2u8RiQ",
+    algorithmVector ED25519 65150
+    "sx/72+69B2H7czI40TFPr5PQAJRT1RU5fgvxRbSS5XA="
+    "Mu7NvqYYczsZWRwcT8JlNSrhXfL0gtzPECTTv2wxLcBec94w6m6Ac1hdP2C5KxKJ4GPLThL3UvWXiTQtUKUxDQ==",
+    algorithmVector ED448 15893
+    "3Tz1QwKZTN9DQ6qS3+C/juOZutFzydDDXqeveGWXBiLW8lHlvmuvmjnj+CCBVoZ9b82Z8drBeLwA"
+    "/0WgnpXHg3Qllo5pDiDtZ9z0syz3Q9TdwFaFOf0T3zLbjHzvkteFwA/u4T8PLtubjiKG9VLY34IADuYXKJCAjeZiN/kVfQ9nc+Q7dFxWGNchybx5cIruJAKZV9m/KbEmMC4pqBLlWx/5UgB3y6b3ojYA"
   ]
 
 supportedAlgorithms :: [AlgorithmType]
 supportedAlgorithms = [RSASHA1, RSASHA1_NSEC3_SHA1, RSASHA256, RSASHA512, ECDSAP256SHA256, ECDSAP384SHA384, ED25519, ED448]
 
-algorithmVector :: AlgorithmType -> String -> String -> SignatureVector
-algorithmVector alg key sig =
+algorithmVector :: AlgorithmType -> Int -> String -> String -> SignatureVector
+algorithmVector alg tag key sig =
   ( exampleName
   , [A (read "192.0.2.1")]
-  , RRSIGData RT.A alg 2 3600 2000000000 1600000000 12345 exampleName (parseBase64 sig)
+  , RRSIGData RT.A alg 2 3600 2000000000 1600000000 tag exampleName (parseBase64 sig)
   , DNSKEYData [ZoneKey] alg (parseBase64 key)
   )
 
@@ -316,6 +316,7 @@ testAlgorithmVector (owner, rrset, sig, key) = testCase (show (_keyAlgorithm key
     , ("oversized signature", sig { _signature = _signature sig <> BS.singleton 0 }, key)
     , ("mismatched key algorithm", sig, key { _keyAlgorithm = DH })
     , ("missing zone key flag", sig, key { _flags = [] })
+    , ("same public key with a different key tag", sig, key { _flags = [ZoneKey, SecureEntryPoint] })
     , ("changed signed data", sig { _originalTTL = 3601 }, key)
     ]
   where

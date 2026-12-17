@@ -42,6 +42,7 @@ verifySignature :: Name String -> [Type] -> RRSIGData BS.ByteString -> DNSKEYDat
 verifySignature (canonicalName -> owner) (map canonicalType -> rrset) (canonicalRRSIGData -> sig) pk@(DNSKEYData _ _ pkBytes) = fromMaybe False $ do
   guard (isDNSSECKey pk)
   guard (_signatureAlgorithm sig == _keyAlgorithm pk)
+  guard (_verificationKeyTag sig == fromIntegral (keyTag pk))
   case _signatureAlgorithm sig of
     RSASHA1 -> verifyRSA Hash.SHA1
     RSASHA1_NSEC3_SHA1 -> verifyRSA Hash.SHA1
