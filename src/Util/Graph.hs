@@ -189,16 +189,17 @@ tarjan po = concat $ St.evalState (mapM go (S.toList $ elems po)) ([], M.empty)
           St.modify (\(stack, ns) ->
             let update = S.filter (`elem` stack) explored
             in (stack, foldr (\w -> updateLowLinkWith v w index) ns update))
-          -- Recurse
+          -- Recurse; collect the SCCs of each child in reverse to avoid
+          -- quadratic appends.
           sccs <- foldM (\ses w -> do
             rec <- go w
             modifyF (updateLowLinkWith v w lowLink)
-            return $ ses ++ rec
+            return $ rec : ses
             ) [] unexplored
           -- SCC complete?
           isComplete <- getsNodes (maybe False (uncurry (==)) . M.lookup v)
           newSCC <- if isComplete then popStack v else return []
-          return (newSCC ++ sccs)
+          return (newSCC ++ concat sccs)
 
     popStack :: a -> TarjanSt a [S.Set a]
     popStack v = do
