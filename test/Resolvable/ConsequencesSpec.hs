@@ -8,7 +8,6 @@ import Resolvable.Consequences
 import Resolvable.Prolog.Core
 import Resolvable.Resolvability (RComp(..))
 import qualified Util.Graph as G
-import qualified Util.Container as C
 import Util.Fresh (runFresh)
 
 -- | A @resolves@ term whose first argument identifies a predicate.
@@ -23,9 +22,7 @@ outputs = S.fromList . map toRule . runFresh . immediateConsequences . program
 
 -- | The rule IDs each rule depends on.
 dependencies :: [(STerm, [STerm])] -> [(Int, [Int])]
-dependencies clauses =
-  let ord = resolutionOrder $ program clauses
-  in  [(C.key r, map C.key $ S.toList $ G.next ord r) | r <- S.toList (G.elems ord)]
+dependencies = map (fmap S.toList) . G.toList . ruleDependencies . resolutionOrder . program
 
 tests :: TestTree
 tests = testGroup "Resolvable.Consequences"

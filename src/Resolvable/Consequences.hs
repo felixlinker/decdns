@@ -4,6 +4,7 @@
 {-# LANGUAGE TupleSections #-}
 module Resolvable.Consequences
   ( ResolutionOrder
+  , ruleDependencies
   , resolutionOrder
   , Fact(..)
   , applySimplify
@@ -12,7 +13,9 @@ module Resolvable.Consequences
   , immediateConsequences
   , allResolvable ) where
 
+import Control.Monad (foldM)
 import Data.Functor.Identity (Identity)
+import qualified Data.IntMap as IM
 import qualified Data.Set as S
 import qualified Data.Map as M
 import Data.Maybe (fromMaybe, mapMaybe)
@@ -27,7 +30,6 @@ import Resolvable.Unification
 import qualified Resolvable.UnificationTree as UT
 import Resolvable.Resolvability (RComp(rid))
 import qualified Util.Graph as G
-import qualified Util.Container as C
 import qualified Util.CondensationGraph as CG
 import Util.Fixpoint (fixpointM, changed, unchanged)
 import Util.Fresh
@@ -54,32 +56,33 @@ match heads (Rule _ _ b) = foldr add S.empty (concatMap (\p -> UT.match p heads 
       | Store.solve (Store.simplify (apply u (st <> stHead))) == Just False = acc
       | otherwise = S.insert i acc
 
-type TaggedRule = C.Tagged Int (Rule RComp)
+data ResolutionOrder = ResolutionOrder
+  { ruleDependencies :: G.Graph Int
+  , rulesById :: IM.IntMap (Rule RComp) }
 
-taggedRule :: Rule RComp -> TaggedRule
-taggedRule r = C.Tagged (rid $ rannotation r) r
+instance Show ResolutionOrder where
+  show (ResolutionOrder graph rules) = G.showWith (show . (rules IM.!)) graph
 
-type ResolutionOrder = G.Graph TaggedRule
+ruleId :: Rule RComp -> Int
+ruleId = rid . rannotation
 
 -- | Rules need not be renamed apart: the heads in the tree only contain tree
 -- variables.
 resolutionOrder :: S.Set (Rule RComp) -> ResolutionOrder
 resolutionOrder rs =
   let (facts, rs') = S.partition (not. any isResolves . rbody) rs
-      gInit = foldr ((`G.insert` S.empty) . taggedRule) G.empty facts
-  in  foldr go gInit rs'
+      gInit = foldr ((`G.insert` S.empty) . ruleId) G.empty facts
+      graph = foldr (\r -> G.insert (ruleId r) (match heads r)) gInit rs'
+  in  ResolutionOrder graph byId
   where
     heads :: Heads
     heads = UT.fromList
-      $ map (\r -> (rhead r, (rid $ rannotation r, fst $ Store.partitionConstraints $ rbody r)))
+      $ map (\r -> (rhead r, (ruleId r, fst $ Store.partitionConstraints $ rbody r)))
       $ filter (isResolves . rhead)
       $ S.toList rs
 
-    byId :: M.Map Int TaggedRule
-    byId = foldr (\r -> M.insert (rid $ rannotation r) (taggedRule r)) M.empty rs
-
-    go :: Rule RComp -> ResolutionOrder -> ResolutionOrder
-    go r = G.insert (taggedRule r) (S.map (byId M.!) (match heads r))
+    byId :: IM.IntMap (Rule RComp)
+    byId = foldr (\r -> IM.insert (ruleId r) r) IM.empty rs
 
 data Fact = Fact STerm Store.ConstraintStore
   deriving (Eq, Ord)
@@ -160,22 +163,24 @@ type Conseq = M.Map (S.Set Int) Facts
 
 immediateConsequences :: S.Set (Rule RComp) -> Fresh [Fact]
 immediateConsequences (S.filter (isResolves . rhead) -> rs) = Store.evalCached $ do
-  let ord = resolutionOrder rs
-  let topo      = fromMaybe (error "condensation graph not acyclic") $ G.toTopoList $ CG.fromGraph ord
-  let looping = S.filter (\i -> i `S.member` G.next ord i) (G.elems ord)
-  m <- rec looping M.empty topo
+  let topo = fromMaybe (error "condensation graph not acyclic") $ G.toTopoList $ CG.fromGraph ruleDeps
+  m <- foldM solveComponent M.empty topo
   return $ factList $ UT.unions $ M.elems m
   where
-    rec :: S.Set TaggedRule -> Conseq -> [(S.Set TaggedRule, S.Set (S.Set TaggedRule))] -> CSolver Conseq
-    rec _ acc [] = return acc
-    rec looping acc ((trs, deps):rest) = do
-      let cacheK    = C.keysSet trs
-      let solveRs   = map C.value $ S.toList trs
-      let inFacts   = UT.unions $ mapMaybe ((`M.lookup` acc) . C.keysSet) (S.toList deps)
-      fs <- if S.size cacheK > 1 || any (`S.member` looping) trs
+    order :: ResolutionOrder
+    order = resolutionOrder rs
+
+    ruleDeps :: G.Graph Int
+    ruleDeps = ruleDependencies order
+
+    solveComponent :: Conseq -> (S.Set Int, S.Set (S.Set Int)) -> CSolver Conseq
+    solveComponent acc (ids, deps) = do
+      let solveRs = map (rulesById order IM.!) $ S.toList ids
+      let inFacts = UT.unions $ mapMaybe (`M.lookup` acc) (S.toList deps)
+      fs <- if S.size ids > 1 || any (\i -> i `S.member` G.next ruleDeps i) ids
           then solveFixpoint inFacts solveRs
           else solve inFacts solveRs
-      rec looping (M.insert cacheK fs acc) rest
+      return $ M.insert ids fs acc
 
 allResolvable :: Name String -> [Fact] -> S.Set Fact
 allResolvable (nameTerm -> startZone) = foldr aux S.empty

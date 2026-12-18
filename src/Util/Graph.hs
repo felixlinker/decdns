@@ -9,6 +9,7 @@ module Util.Graph
   , toFlatList
   , toAscList
   , toTopoList
+  , showWith
   , fromList
   , next
   , leaves
@@ -38,17 +39,17 @@ newtype Graph a = Graph { edges :: M.Map a (S.Set a) }
 instance Foldable Graph where
   foldr f acc = foldr f acc . M.keys . edges
 
--- TODO: Escape for GraphVIZ
 instance Show a => Show (Graph a) where
-  show graph = unlines $
-    ["digraph {"] ++ Prelude.map node (S.toList $ elems graph)
-      ++ Prelude.map edge (toFlatList graph) ++ ["}"]
-    where
-      node :: a -> String
-      node rule = "  " ++ show rule ++ ";"
+  show = showWith show
 
-      edge :: (a, a) -> String
-      edge (source, target) = "  " ++ show source ++ " -> " ++ show target ++ ";"
+-- TODO: Escape for GraphVIZ
+showWith :: (a -> String) -> Graph a -> String
+showWith label graph = unlines $
+  ["digraph {"] ++ Prelude.map node (S.toList $ elems graph)
+    ++ Prelude.map edge (toFlatList graph) ++ ["}"]
+  where
+    node vertex = "  " ++ label vertex ++ ";"
+    edge (source, target) = "  " ++ label source ++ " -> " ++ label target ++ ";"
 
 empty :: Graph a
 empty = Graph M.empty
